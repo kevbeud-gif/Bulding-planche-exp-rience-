@@ -1,0 +1,2651 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>Bulding Planche Expérience</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&family=Orbitron:wght@600;800&display=swap" rel="stylesheet">
+    <style>
+        * { box-sizing: border-box; user-select: none; -webkit-user-select: none; }
+        body, html {
+            margin: 0; padding: 0; width: 100%; height: 100%;
+            overflow: hidden; background: #090d16;
+            font-family: 'Inter', sans-serif;
+        }
+        canvas { display: block; width: 100%; height: 100%; }
+        .font-display { font-family: 'Orbitron', sans-serif; }
+        
+        /* Crosshair */
+        #crosshair {
+            position: fixed; top: 50%; left: 50%;
+            width: 14px; height: 14px;
+            transform: translate(-50%, -50%);
+            pointer-events: none; z-index: 20;
+            transition: transform 0.12s ease, border-color 0.12s ease;
+        }
+        #crosshair::before, #crosshair::after {
+            content: ''; position: absolute; background: rgba(255,255,255,0.85);
+            box-shadow: 0 0 4px rgba(0,0,0,0.8);
+        }
+        #crosshair::before { top: 6px; left: 0; width: 14px; height: 2px; }
+        #crosshair::after { left: 6px; top: 0; width: 2px; height: 14px; }
+        #crosshair.hovering {
+            transform: translate(-50%, -50%) scale(1.45);
+        }
+        #crosshair.hovering::before, #crosshair.hovering::after {
+            background: #38bdf8;
+        }
+
+        /* Wind Speed Lines Overlay */
+        #wind-overlay {
+            position: fixed; inset: 0; pointer-events: none; z-index: 15;
+            opacity: 0; transition: opacity 0.2s ease;
+            background: radial-gradient(circle at center, transparent 45%, rgba(220, 240, 255, 0.28) 100%);
+            box-shadow: inset 0 0 90px rgba(255, 255, 255, 0.35);
+        }
+        #blood-overlay {
+            position: fixed; inset: 0; pointer-events: none; z-index: 16;
+            opacity: 0; transition: opacity 0.4s ease;
+            background: radial-gradient(circle at center, transparent 40%, rgba(180, 0, 0, 0.55) 100%);
+        }
+
+        /* Custom scrollbar for calibration panel */
+        ::-webkit-scrollbar { width: 6px; }
+        ::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.25); border-radius: 999px; }
+    </style>
+    <!-- Three.js r128 -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+</head>
+<body class="text-white">
+
+    <!-- Visual Overlays -->
+    <div id="wind-overlay"></div>
+    <div id="blood-overlay"></div>
+    <div id="crosshair" class="hidden"></div>
+
+    <!-- Landing / Mode Selection Overlay -->
+    <div id="start-screen" class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/85 backdrop-blur-md p-4">
+        <div class="max-w-xl w-full bg-slate-900/95 border border-slate-700/80 rounded-3xl p-6 sm:p-8 shadow-2xl text-center space-y-6">
+            <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-500/15 border border-amber-400/30 text-amber-300 text-xs font-semibold tracking-wider uppercase">
+                <span>80 étages de haut</span> • <span>WebXR & 3D sur écran</span>
+            </div>
+            <h1 class="font-display text-3xl sm:text-5xl font-extrabold tracking-tight bg-gradient-to-r from-amber-200 via-white to-sky-300 bg-clip-text text-transparent">
+                BULDING PLANCHE EXPÉRIENCE
+            </h1>
+            <p class="text-slate-300 text-sm sm:text-base leading-relaxed">
+                Montez dans l’ascenseur du hall, grimpez 80 étages au-dessus d’une métropole animée et avancez sur une étroite planche de bois suspendue au-dessus du vide.
+            </p>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
+                <button id="btn-play-desktop" class="w-full py-4 px-5 rounded-2xl bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-400 hover:to-blue-500 active:scale-[0.98] transition font-bold text-white shadow-lg shadow-sky-500/25 flex items-center justify-center gap-2 cursor-pointer">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z"/></svg>
+                    <span>JOUER (ORDI / MOBILE)</span>
+                </button>
+                <button id="btn-enter-vr" class="w-full py-4 px-5 rounded-2xl bg-gradient-to-r from-amber-500 to-orange-600 hover:from-amber-400 hover:to-orange-500 active:scale-[0.98] transition font-bold text-white shadow-lg shadow-amber-500/25 flex items-center justify-center gap-2 cursor-pointer">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"/></svg>
+                    <span id="vr-btn-label">ENTRER EN VR (WebXR)</span>
+                </button>
+            </div>
+            <p id="vr-status-note" class="text-xs text-slate-400"></p>
+
+            <div class="bg-slate-800/70 rounded-2xl p-4 text-left text-xs text-slate-300 space-y-1.5 border border-slate-700/60">
+                <div class="font-semibold text-white uppercase tracking-wider mb-1">Contrôles & secrets</div>
+                <div>• <strong class="text-sky-300">Se déplacer :</strong> ZQSD / WASD / flèches (ou joystick tactile) • <strong class="text-sky-300">Regarder :</strong> souris / glisser</div>
+                <div>• <strong class="text-sky-300">Interagir :</strong> cliquez ou appuyez sur <kbd class="px-1.5 py-0.5 bg-slate-700 rounded">E</kbd> sur les boutons et le clavier de l’ascenseur</div>
+                <div>• <strong class="text-amber-300">Académie des héros / Pinceau céleste :</strong> maintenez <kbd class="px-1.5 py-0.5 bg-slate-700 rounded">Clic gauche/droit</kbd> ou <kbd class="px-1.5 py-0.5 bg-slate-700 rounded">Espace</kbd> pour voler et peindre !</div>
+                <div>• <strong class="text-rose-400">Clavier secret :</strong> tapez <span class="font-display font-bold text-rose-400">666</span> dans l’ascenseur pour le mode cauchemar...</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- In-Game HUD -->
+    <div id="hud" class="hidden fixed inset-0 pointer-events-none z-30">
+        <!-- Top Bar -->
+        <div class="flex items-start justify-between p-4 gap-3">
+            <div class="bg-slate-900/75 backdrop-blur-md border border-slate-700/70 rounded-2xl px-4 py-2.5 shadow-lg pointer-events-auto">
+                <div class="text-[10px] uppercase tracking-widest text-slate-400 font-semibold">Altitude actuelle</div>
+                <div class="flex items-baseline gap-2">
+                    <span id="hud-floor" class="font-display text-xl font-extrabold text-amber-400">HALL</span>
+                    <span id="hud-meters" class="text-xs text-slate-300">0m</span>
+                </div>
+                <div id="hud-prompt" class="text-xs text-sky-300 mt-0.5 font-medium">Entrez dans l’ascenseur et choisissez un étage</div>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2 pointer-events-auto">
+                <button id="btn-toggle-cal" class="px-3.5 py-2 rounded-xl bg-slate-900/80 hover:bg-slate-800 border border-slate-700 text-xs font-semibold text-slate-200 backdrop-blur-md transition cursor-pointer">
+                    🪵 Réglages planche
+                </button>
+                <button id="btn-reset-lobby" class="px-3.5 py-2 rounded-xl bg-slate-900/80 hover:bg-slate-800 border border-slate-700 text-xs font-semibold text-amber-300 backdrop-blur-md transition cursor-pointer">
+                    ↺ Hall
+                </button>
+                <button id="btn-hud-vr" class="px-3.5 py-2 rounded-xl bg-amber-600/90 hover:bg-amber-500 text-xs font-bold text-white shadow-lg transition cursor-pointer">
+                    🥽 VR
+                </button>
+            </div>
+        </div>
+
+        <!-- Plank Calibration Drawer -->
+        <div id="calibration-panel" class="hidden pointer-events-auto absolute top-20 right-4 w-72 bg-slate-900/95 backdrop-blur-md border border-slate-700 rounded-2xl p-4 shadow-2xl space-y-3 text-xs">
+            <div class="flex items-center justify-between border-b border-slate-700 pb-2">
+                <span class="font-bold text-amber-300 uppercase tracking-wider">Calibrage de la vraie planche</span>
+                <button id="btn-close-cal" class="text-slate-400 hover:text-white text-base leading-none cursor-pointer">✕</button>
+            </div>
+            <p class="text-slate-400 text-[11px]">Ajustez les dimensions et l’angle de la planche virtuelle sur une vraie planche posée au sol.</p>
+            
+            <div>
+                <div class="flex justify-between mb-1"><span>Longueur</span><span id="val-length" class="text-sky-300 font-mono">1.0m</span></div>
+                <input id="slider-length" type="range" min="0.5" max="5" step="0.05" value="1.0" class="w-full accent-amber-400">
+            </div>
+            <div>
+                <div class="flex justify-between mb-1"><span>Largeur</span><span id="val-width" class="text-sky-300 font-mono">0.32m</span></div>
+                <input id="slider-width" type="range" min="0.15" max="0.65" step="0.01" value="0.32" class="w-full accent-amber-400">
+            </div>
+            <div>
+                <div class="flex justify-between mb-1"><span>Rotation</span><span id="val-rot" class="text-sky-300 font-mono">0°</span></div>
+                <input id="slider-rot" type="range" min="-45" max="45" step="1" value="0" class="w-full accent-amber-400">
+            </div>
+            <div class="flex items-center justify-between pt-1">
+                <span>Objet au bout</span>
+                <select id="select-prop" class="bg-slate-800 border border-slate-600 rounded-lg px-2 py-1 text-white">
+                    <option value="donut">🍩 Donut rose</option>
+                    <option value="cake">🎂 Gâteau d’anniversaire</option>
+                    <option value="none">Aucun</option>
+                </select>
+            </div>
+        </div>
+
+        <!-- Toast Message Banner -->
+        <div id="toast-banner" class="opacity-0 transition-opacity duration-300 fixed bottom-24 left-1/2 -translate-x-1/2 bg-slate-900/90 border border-slate-700 text-white px-5 py-2.5 rounded-full text-sm font-semibold shadow-xl">
+            L’ascenseur arrive à l’étage 80
+        </div>
+
+        <!-- Mobile Touch Controls (shown on touch devices) -->
+        <div id="mobile-controls" class="hidden pointer-events-auto fixed bottom-4 inset-x-4 flex items-end justify-between">
+            <div id="touch-zone-move" class="w-28 h-28 rounded-full bg-white/10 border border-white/25 backdrop-blur-sm relative flex items-center justify-center">
+                <div id="touch-stick" class="w-11 h-11 rounded-full bg-white/40 shadow-md"></div>
+            </div>
+            <div class="flex gap-2">
+                <button id="btn-mobile-action" class="px-4 py-4 rounded-2xl bg-sky-500/80 active:bg-sky-400 text-white font-bold text-xs shadow-lg">APPUYER / UTILISER</button>
+                <button id="btn-mobile-fly" class="px-4 py-4 rounded-2xl bg-amber-500/80 active:bg-amber-400 text-white font-bold text-xs shadow-lg">POUSSÉE / PEINTURE</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+    (function() {
+        'use strict';
+
+        // =========================================================================
+        // 1. PROCEDURAL WEB AUDIO ENGINE (Zero external audio dependencies)
+        // =========================================================================
+        // sRGB colour pipeline: textures are tagged sRGB, hex colours converted to linear
+        const SRGB = (h) => new THREE.Color(h).convertSRGBToLinear();
+        const _OrigCT = THREE.CanvasTexture;
+        THREE.CanvasTexture = function (c) { const t = new _OrigCT(c); t.encoding = THREE.sRGBEncoding; return t; };
+
+        class SoundEngine {
+            constructor() {
+                this.ctx = null;
+                this.initialized = false;
+                this.windGain = null;
+                this.windFilter = null;
+                this.elevatorHumGain = null;
+                this.elevatorOsc = null;
+                this.thrusterGain = null;
+                this.horrorDroneGain = null;
+                this.lastHeartbeat = 0;
+                this.lastCreak = 0;
+                this.elevPanner = null;
+                this.busPanner = null;
+                this.nightmareMusic = false;
+                this.musicInside = true;
+            }
+
+            init() {
+                if (this.initialized) {
+                    if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume();
+                    return;
+                }
+                const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                if (!AudioCtx) return;
+                this.ctx = new AudioCtx();
+                this.initialized = true;
+                this.elevPanner = this.mkPanner(1.5, 1);   // haut-parleur / moteur de l'ascenseur (son 3D)
+                this.busPanner = this.mkPanner(6, 1);      // bus fantôme (son 3D)
+
+                // Create continuous pink/white noise buffer for wind & thrusters
+                const bufferSize = this.ctx.sampleRate * 3;
+                const noiseBuffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+                const data = noiseBuffer.getChannelData(0);
+                let b0 = 0, b1 = 0, b2 = 0, b3 = 0, b4 = 0, b5 = 0, b6 = 0;
+                for (let i = 0; i < bufferSize; i++) {
+                    const white = Math.random() * 2 - 1;
+                    b0 = 0.99886 * b0 + white * 0.0555179;
+                    b1 = 0.99332 * b1 + white * 0.0750759;
+                    b2 = 0.96900 * b2 + white * 0.1538520;
+                    b3 = 0.86650 * b3 + white * 0.3104856;
+                    b4 = 0.55000 * b4 + white * 0.5329522;
+                    b5 = -0.7616 * b5 - white * 0.0168980;
+                    data[i] = (b0 + b1 + b2 + b3 + b4 + b5 + b6 + white * 0.5362) * 0.04;
+                    b6 = white * 0.115926;
+                }
+                this.noiseBuffer = noiseBuffer;
+
+                // Continuous High-Altitude Wind Loop
+                const windSource = this.ctx.createBufferSource();
+                windSource.buffer = this.noiseBuffer;
+                windSource.loop = true;
+
+                this.windFilter = this.ctx.createBiquadFilter();
+                this.windFilter.type = 'bandpass';
+                this.windFilter.frequency.value = 320;
+                this.windFilter.Q.value = 1.4;
+
+                this.windGain = this.ctx.createGain();
+                this.windGain.gain.value = 0.0;
+
+                windSource.connect(this.windFilter);
+                this.windFilter.connect(this.windGain);
+                this.windGain.connect(this.ctx.destination);
+                windSource.start();
+
+                // Continuous Elevator Motor Hum
+                this.elevatorOsc = this.ctx.createOscillator();
+                this.elevatorOsc.type = 'sawtooth';
+                this.elevatorOsc.frequency.value = 58;
+                const humFilter = this.ctx.createBiquadFilter();
+                humFilter.type = 'lowpass';
+                humFilter.frequency.value = 140;
+                this.elevatorHumGain = this.ctx.createGain();
+                this.elevatorHumGain.gain.value = 0.0;
+                this.elevatorOsc.connect(humFilter);
+                humFilter.connect(this.elevatorHumGain);
+                this.elevatorHumGain.connect(this.elevPanner);
+                this.elevatorOsc.start();
+
+                // Continuous Rocket Thruster Loop
+                const thrustSrc = this.ctx.createBufferSource();
+                thrustSrc.buffer = this.noiseBuffer;
+                thrustSrc.loop = true;
+                const thrustFilter = this.ctx.createBiquadFilter();
+                thrustFilter.type = 'lowpass';
+                thrustFilter.frequency.value = 480;
+                this.thrusterGain = this.ctx.createGain();
+                this.thrusterGain.gain.value = 0.0;
+                thrustSrc.connect(thrustFilter);
+                thrustFilter.connect(this.thrusterGain);
+                this.thrusterGain.connect(this.ctx.destination);
+                thrustSrc.start();
+
+                // Nightmare Horror Drone
+                const droneOsc = this.ctx.createOscillator();
+                droneOsc.type = 'sawtooth';
+                droneOsc.frequency.value = 41.2; // Low E1
+                const droneFilter = this.ctx.createBiquadFilter();
+                droneFilter.type = 'lowpass';
+                droneFilter.frequency.value = 110;
+                this.horrorDroneGain = this.ctx.createGain();
+                this.horrorDroneGain.gain.value = 0.0;
+                droneOsc.connect(droneFilter);
+                droneFilter.connect(this.horrorDroneGain);
+                this.horrorDroneGain.connect(this.ctx.destination);
+                droneOsc.start();
+
+                this.startMusic();
+            }
+
+            // ---------- Son 3D ----------
+            mkPanner(ref = 1, rolloff = 1) {
+                const p = this.ctx.createPanner();
+                p.panningModel = 'HRTF';
+                p.distanceModel = 'inverse';
+                p.refDistance = ref;
+                p.rolloffFactor = rolloff;
+                p.maxDistance = 600;
+                p.connect(this.ctx.destination);
+                return p;
+            }
+
+            setPannerPos(p, x, y, z) {
+                if (p.positionX) { p.positionX.value = x; p.positionY.value = y; p.positionZ.value = z; }
+                else p.setPosition(x, y, z);
+            }
+
+            updateListener(pos, fwd, up) {
+                if (!this.initialized) return;
+                const L = this.ctx.listener;
+                if (L.positionX) {
+                    L.positionX.value = pos.x; L.positionY.value = pos.y; L.positionZ.value = pos.z;
+                    L.forwardX.value = fwd.x; L.forwardY.value = fwd.y; L.forwardZ.value = fwd.z;
+                    L.upX.value = up.x; L.upY.value = up.y; L.upZ.value = up.z;
+                } else {
+                    L.setPosition(pos.x, pos.y, pos.z);
+                    L.setOrientation(fwd.x, fwd.y, fwd.z, up.x, up.y, up.z);
+                }
+            }
+
+            setElevatorSpeaker(y) {
+                if (!this.initialized) return;
+                this.setPannerPos(this.elevPanner, 0, y + 2.3, 0.2);
+            }
+
+            // ---------- Musique d'ascenseur ----------
+            startMusic() {
+                const ctx = this.ctx;
+                this.musicBus = ctx.createGain();
+                this.musicBus.gain.value = 0.55;
+                this.musicFilter = ctx.createBiquadFilter();
+                this.musicFilter.type = 'lowpass';
+                this.musicFilter.frequency.value = 9000;
+                const delay = ctx.createDelay(1.0); delay.delayTime.value = 0.3;
+                const fb = ctx.createGain(); fb.gain.value = 0.3;
+                const dFilt = ctx.createBiquadFilter(); dFilt.type = 'lowpass'; dFilt.frequency.value = 2400;
+                this.musicBus.connect(this.musicFilter);
+                this.musicBus.connect(delay); delay.connect(dFilt); dFilt.connect(fb); fb.connect(delay); dFilt.connect(this.musicFilter);
+                this.musicFilter.connect(this.elevPanner);
+                this.nextStepTime = ctx.currentTime + 0.4;
+                this.musicStep = 0;
+                this.musicTimer = setInterval(() => this.scheduleMusic(), 120);
+            }
+
+            applyMusicFilter() {
+                if (!this.initialized) return;
+                let f = this.nightmareMusic ? 1400 : 9000;
+                if (!this.musicInside) f = Math.min(f, this.nightmareMusic ? 700 : 1800); // étouffée hors de la cabine
+                this.musicFilter.frequency.setTargetAtTime(f, this.ctx.currentTime, 0.25);
+            }
+            setMusicInside(inside) {
+                if (inside === this.musicInside) return;
+                this.musicInside = inside;
+                this.applyMusicFilter();
+            }
+            setMusicMood(nightmare) {
+                this.nightmareMusic = nightmare;
+                this.applyMusicFilter();
+            }
+
+            musicTone(freq, t, dur, vol, partial, partialVol) {
+                const ctx = this.ctx;
+                const g = ctx.createGain();
+                g.gain.setValueAtTime(0.0001, t);
+                g.gain.exponentialRampToValueAtTime(vol, t + 0.012);
+                g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+                const o = ctx.createOscillator(); o.type = 'sine'; o.frequency.value = freq;
+                o.connect(g);
+                if (partialVol > 0) {
+                    const o2 = ctx.createOscillator(); o2.type = 'sine'; o2.frequency.value = freq * partial;
+                    const g2 = ctx.createGain(); g2.gain.value = partialVol;
+                    o2.connect(g2); g2.connect(g);
+                    o2.start(t); o2.stop(t + dur + 0.05);
+                }
+                g.connect(this.musicBus);
+                o.start(t); o.stop(t + dur + 0.05);
+            }
+
+            scheduleMusic() {
+                if (!this.initialized || this.ctx.state !== 'running') return;
+                const PROG = [
+                    { c: [48, 52, 55, 59], b: 36 }, // Do maj7
+                    { c: [52, 55, 57, 60], b: 45 }, // La m7
+                    { c: [50, 53, 57, 60], b: 38 }, // Ré m7
+                    { c: [50, 53, 55, 59], b: 43 }, // Sol 7
+                    { c: [50, 52, 55, 59], b: 40 }, // Mi m7
+                    { c: [52, 55, 57, 61], b: 45 }, // La 7
+                    { c: [50, 53, 57, 60], b: 38 }, // Ré m7
+                    { c: [50, 53, 55, 59], b: 43 }  // Sol 7
+                ];
+                if (this.nextStepTime < this.ctx.currentTime - 0.3) this.nextStepTime = this.ctx.currentTime + 0.1; // rattrapage après une mise en veille
+                const mood = this.nightmareMusic ? 0.84 : 1;
+                const hz = (m) => 440 * Math.pow(2, (m - 69) / 12) * mood;
+                const bpm = this.nightmareMusic ? 62 : 92;
+                while (this.nextStepTime < this.ctx.currentTime + 0.5) {
+                    const t = this.nextStepTime;
+                    const step = this.musicStep;
+                    const ch = PROG[Math.floor(step / 8) % PROG.length];
+                    const e = step % 8;
+                    // accords de piano électrique (rythme bossa)
+                    if (e === 0 || e === 3 || e === 6) {
+                        ch.c.forEach(m => this.musicTone(hz(m), t, 1.5, e === 0 ? 0.05 : 0.036, 2, 0.28));
+                    }
+                    // basse
+                    if (e === 0 || e === 4) this.musicTone(hz(ch.b), t, 0.9, 0.15, 2, 0.15);
+                    // mélodie au vibraphone, sur les notes de l'accord
+                    if (e % 2 === 0 && Math.random() < 0.55) {
+                        const note = ch.c[Math.floor(Math.random() * ch.c.length)] + 24;
+                        this.musicTone(hz(note), t, 1.1, 0.07, 4, 0.12);
+                    }
+                    // petit shaker
+                    const src = this.ctx.createBufferSource();
+                    src.buffer = this.noiseBuffer;
+                    const hp = this.ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 6500;
+                    const g = this.ctx.createGain();
+                    g.gain.setValueAtTime(e % 2 === 0 ? 0.05 : 0.025, t);
+                    g.gain.exponentialRampToValueAtTime(0.001, t + 0.05);
+                    src.connect(hp); hp.connect(g); g.connect(this.musicBus);
+                    src.start(t, Math.random() * 2); src.stop(t + 0.06);
+
+                    this.nextStepTime += 60 / bpm / 2;
+                    this.musicStep++;
+                }
+            }
+
+            setWind(intensity, speedFactor = 0) {
+                if (!this.initialized) return;
+                const now = this.ctx.currentTime;
+                const targetGain = Math.min(0.85, Math.max(0, intensity * 0.45 + speedFactor * 0.5));
+                const targetFreq = 260 + intensity * 420 + speedFactor * 900;
+                this.windGain.gain.setTargetAtTime(targetGain, now, 0.12);
+                this.windFilter.frequency.setTargetAtTime(targetFreq, now, 0.12);
+            }
+
+            setElevatorHum(active, pitchBoost = 0) {
+                if (!this.initialized) return;
+                const now = this.ctx.currentTime;
+                this.elevatorHumGain.gain.setTargetAtTime(active ? 0.16 : 0.0, now, 0.15);
+                this.elevatorOsc.frequency.setTargetAtTime(56 + pitchBoost * 24, now, 0.2);
+            }
+
+            setThruster(active) {
+                if (!this.initialized) return;
+                const now = this.ctx.currentTime;
+                this.thrusterGain.gain.setTargetAtTime(active ? 0.42 : 0.0, now, 0.08);
+            }
+
+            setHorrorDrone(active) {
+                if (!this.initialized) return;
+                const now = this.ctx.currentTime;
+                this.horrorDroneGain.gain.setTargetAtTime(active ? 0.22 : 0.0, now, 0.4);
+            }
+
+            playButtonBeep(freq = 880) {
+                if (!this.initialized) return;
+                const now = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(freq, now);
+                gain.gain.setValueAtTime(0.14, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+                osc.connect(gain);
+                gain.connect(this.elevPanner);
+                osc.start(now);
+                osc.stop(now + 0.13);
+            }
+
+            playElevatorDing() {
+                if (!this.initialized) return;
+                const now = this.ctx.currentTime;
+                // Classic two-tone chime (B5 -> G#5)
+                [987.77, 830.61].forEach((freq, idx) => {
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    osc.type = 'sine';
+                    const t = now + idx * 0.28;
+                    osc.frequency.setValueAtTime(freq, t);
+                    gain.gain.setValueAtTime(0.22, t);
+                    gain.gain.exponentialRampToValueAtTime(0.001, t + 0.85);
+                    osc.connect(gain);
+                    gain.connect(this.elevPanner);
+                    osc.start(t);
+                    osc.stop(t + 0.9);
+                });
+            }
+
+            playDoorSlide() {
+                if (!this.initialized) return;
+                const now = this.ctx.currentTime;
+                const src = this.ctx.createBufferSource();
+                src.buffer = this.noiseBuffer;
+                const filter = this.ctx.createBiquadFilter();
+                filter.type = 'bandpass';
+                filter.frequency.setValueAtTime(220, now);
+                filter.frequency.linearRampToValueAtTime(140, now + 1.1);
+                const gain = this.ctx.createGain();
+                gain.gain.setValueAtTime(0.01, now);
+                gain.gain.linearRampToValueAtTime(0.15, now + 0.2);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 1.2);
+                src.connect(filter);
+                filter.connect(gain);
+                gain.connect(this.elevPanner);
+                src.start(now);
+                src.stop(now + 1.25);
+            }
+
+            playPlankCreak() {
+                if (!this.initialized) return;
+                const now = this.ctx.currentTime;
+                if (now - this.lastCreak < 0.45) return;
+                this.lastCreak = now;
+                if (this.onCreak) this.onCreak();
+
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'triangle';
+                const startFreq = 110 + Math.random() * 55;
+                osc.frequency.setValueAtTime(startFreq, now);
+                osc.frequency.linearRampToValueAtTime(startFreq * 0.72, now + 0.22);
+                gain.gain.setValueAtTime(0.14, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.25);
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(now);
+                osc.stop(now + 0.26);
+            }
+
+            triggerHeartbeat(bpm) {
+                if (!this.initialized || bpm <= 0) return;
+                const now = this.ctx.currentTime;
+                const interval = 60 / bpm;
+                if (now - this.lastHeartbeat < interval) return;
+                this.lastHeartbeat = now;
+                if (this.onBeat) this.onBeat();
+
+                // Lub-dub double thump
+                [0, 0.16].forEach((offset, i) => {
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    osc.type = 'sine';
+                    const t = now + offset;
+                    osc.frequency.setValueAtTime(i === 0 ? 68 : 54, t);
+                    osc.frequency.exponentialRampToValueAtTime(28, t + 0.14);
+                    gain.gain.setValueAtTime(i === 0 ? 0.28 : 0.18, t);
+                    gain.gain.exponentialRampToValueAtTime(0.001, t + 0.16);
+                    osc.connect(gain);
+                    gain.connect(this.ctx.destination);
+                    osc.start(t);
+                    osc.stop(t + 0.18);
+                });
+            }
+
+            playImpactThud() {
+                if (this.onImpact) this.onImpact();
+                if (!this.initialized) return;
+                const now = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(95, now);
+                osc.frequency.exponentialRampToValueAtTime(20, now + 0.45);
+                gain.gain.setValueAtTime(0.55, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.5);
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(now);
+                osc.stop(now + 0.52);
+            }
+
+            playJumpScare(busPos, origin) {
+                if (this.onScare) this.onScare();
+                if (!this.initialized) return;
+                const now = this.ctx.currentTime;
+                let dest = this.ctx.destination;
+                if (busPos && origin && this.busPanner) {
+                    const bp = this.busPanner;
+                    if (bp.positionX) {
+                        [bp.positionX, bp.positionY, bp.positionZ].forEach(a => a.cancelScheduledValues(now));
+                        bp.positionX.setValueAtTime(origin.x + 9, now);
+                        bp.positionX.linearRampToValueAtTime(origin.x - 9, now + 0.9);
+                        bp.positionY.setValueAtTime(busPos.y, now);
+                        bp.positionZ.setValueAtTime(busPos.z, now);
+                    } else bp.setPosition(origin.x + 9, busPos.y, busPos.z);
+                    dest = bp;
+                }
+                [140, 148, 420, 666].forEach(freq => {
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    osc.type = 'sawtooth';
+                    osc.frequency.setValueAtTime(freq, now);
+                    osc.frequency.linearRampToValueAtTime(freq * 0.5, now + 0.65);
+                    gain.gain.setValueAtTime(0.18, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.7);
+                    osc.connect(gain);
+                    gain.connect(dest);
+                    osc.start(now);
+                    osc.stop(now + 0.72);
+                });
+            }
+        }
+
+        const sound = new SoundEngine();
+
+        // =========================================================================
+        // 2. PROCEDURAL TEXTURES (Wood Grain, Building Windows, Asphalt)
+        // =========================================================================
+        function createWoodTexture() {
+            const canvas = document.createElement('canvas');
+            canvas.width = 512; canvas.height = 512;
+            const ctx = canvas.getContext('2d');
+            ctx.fillStyle = '#8b5a2b';
+            ctx.fillRect(0, 0, 512, 512);
+
+            for (let i = 0; i < 160; i++) {
+                ctx.fillStyle = i % 2 === 0 ? 'rgba(62, 36, 14, 0.24)' : 'rgba(176, 122, 68, 0.18)';
+                const x = Math.random() * 512;
+                const w = 1 + Math.random() * 5;
+                ctx.fillRect(x, 0, w, 512);
+            }
+            // Subtle weathered knots & scratches
+            ctx.strokeStyle = 'rgba(40, 22, 8, 0.35)';
+            ctx.lineWidth = 2;
+            for (let k = 0; k < 12; k++) {
+                ctx.beginPath();
+                ctx.ellipse(Math.random() * 512, Math.random() * 512, 6, 28, 0, 0, Math.PI * 2);
+                ctx.stroke();
+            }
+            const tex = new THREE.CanvasTexture(canvas);
+            tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+            return tex;
+        }
+
+        function createBuildingWindowTexture(night = false) {
+            // 4 bays x 4 floors tile (12m x 12m): curtain wall with frames, glass reflections, blinds
+            const S = 1024, cv = document.createElement('canvas');
+            cv.width = cv.height = S;
+            const g = cv.getContext('2d');
+            const cw = S / 4;
+            g.fillStyle = night ? '#241a1c' : '#d4d7db';
+            g.fillRect(0, 0, S, S);
+            for (let r = 0; r < 4; r++) {
+                for (let c = 0; c < 4; c++) {
+                    const x = c * cw, y = r * cw;
+                    g.fillStyle = night ? '#2c2124' : '#c4c8ce';
+                    g.fillRect(x, y, cw, cw);
+                    g.fillStyle = night ? '#3a2c30' : '#eceef0';
+                    g.fillRect(x, y, cw, 6);
+                    const wx = x + 12, wy = y + 28, ww = cw - 24, wh = cw - 28 - 46;
+                    g.fillStyle = night ? '#0b0809' : '#1f242a';
+                    g.fillRect(wx - 5, wy - 5, ww + 10, wh + 10);
+                    const gr = g.createLinearGradient(0, wy, 0, wy + wh);
+                    const t = Math.random();
+                    if (night) {
+                        if (Math.random() > 0.5) { gr.addColorStop(0, '#ff9a4a'); gr.addColorStop(1, '#a8321c'); }
+                        else { gr.addColorStop(0, '#2a1316'); gr.addColorStop(1, '#120708'); }
+                    } else {
+                        gr.addColorStop(0, 'rgb(' + (150 + t * 55 | 0) + ',' + (190 + t * 40 | 0) + ',' + (225 + t * 25 | 0) + ')');
+                        gr.addColorStop(1, 'rgb(' + (45 + t * 35 | 0) + ',' + (80 + t * 35 | 0) + ',' + (115 + t * 35 | 0) + ')');
+                    }
+                    g.fillStyle = gr;
+                    g.fillRect(wx, wy, ww, wh);
+                    if (!night) {
+                        g.fillStyle = 'rgba(255,255,255,0.14)';
+                        g.beginPath();
+                        g.moveTo(wx, wy + wh); g.lineTo(wx + ww * 0.45, wy); g.lineTo(wx + ww * 0.7, wy); g.lineTo(wx + ww * 0.25, wy + wh);
+                        g.fill();
+                        if (Math.random() < 0.18) {
+                            g.fillStyle = 'rgba(236,226,206,0.88)';
+                            g.fillRect(wx, wy, ww, wh * (0.25 + Math.random() * 0.5));
+                        }
+                    }
+                    g.fillStyle = night ? '#0b0809' : '#20252b';
+                    g.fillRect(wx + ww / 2 - 2, wy, 4, wh);
+                }
+            }
+            const tex = new THREE.CanvasTexture(cv);
+            tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+            return tex;
+        }
+
+        function createStreetTexture() {
+            // One 48m city-block tile centred on a street intersection: asphalt, double yellow, dashed lanes, zebra crossings
+            const S = 2048, M = 48, s = S / M;
+            const cv = document.createElement('canvas');
+            cv.width = cv.height = S;
+            const g = cv.getContext('2d');
+            g.fillStyle = '#36383c';
+            g.fillRect(0, 0, S, S);
+            for (let i = 0; i < 40000; i++) {
+                const v = 40 + (Math.random() * 34 | 0);
+                g.fillStyle = 'rgba(' + v + ',' + v + ',' + (v + 2) + ',0.35)';
+                g.fillRect(Math.random() * S, Math.random() * S, 2, 2);
+            }
+            const R = (x, y, w, h, col) => {
+                g.fillStyle = col;
+                for (let dx = -M; dx <= M; dx += M) for (let dy = -M; dy <= M; dy += M) g.fillRect((x + dx) * s, (y + dy) * s, w * s, h * s);
+            };
+            for (let k = 12; k < 34; k += 6) {
+                [-3.5, 3.5].forEach(o => { R(o - 0.075, k, 0.15, 3, '#dcdddf'); R(k, o - 0.075, 3, 0.15, '#dcdddf'); });
+            }
+            R(-0.24, 12, 0.12, 24, '#e2b400'); R(0.12, 12, 0.12, 24, '#e2b400');
+            R(12, -0.24, 24, 0.12, '#e2b400'); R(12, 0.12, 24, 0.12, '#e2b400');
+            for (let x = -6.5; x < 6.5; x += 1) {
+                R(x, 8, 0.5, 3.5, '#e6e7e9'); R(x, -11.5, 0.5, 3.5, '#e6e7e9');
+                R(8, x, 3.5, 0.5, '#e6e7e9'); R(-11.5, x, 3.5, 0.5, '#e6e7e9');
+            }
+            const tex = new THREE.CanvasTexture(cv);
+            tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+            return tex;
+        }
+
+        function createConcreteTexture() {
+            const cv = document.createElement('canvas');
+            cv.width = cv.height = 256;
+            const g = cv.getContext('2d');
+            g.fillStyle = '#bdbfc2'; g.fillRect(0, 0, 256, 256);
+            for (let i = 0; i < 3000; i++) { const v = 150 + (Math.random() * 60 | 0); g.fillStyle = 'rgba(' + v + ',' + v + ',' + v + ',0.4)'; g.fillRect(Math.random() * 256, Math.random() * 256, 2, 2); }
+            g.fillStyle = '#9a9da1';
+            for (let i = 0; i < 4; i++) { g.fillRect(i * 64, 0, 2, 256); g.fillRect(0, i * 64, 256, 2); }
+            const tex = new THREE.CanvasTexture(cv);
+            tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+            return tex;
+        }
+
+        function createRoofTexture() {
+            const cv = document.createElement('canvas');
+            cv.width = cv.height = 256;
+            const g = cv.getContext('2d');
+            g.fillStyle = '#6d7075'; g.fillRect(0, 0, 256, 256);
+            for (let i = 0; i < 4000; i++) { const v = 85 + (Math.random() * 50 | 0); g.fillStyle = 'rgba(' + v + ',' + v + ',' + (v + 3) + ',0.45)'; g.fillRect(Math.random() * 256, Math.random() * 256, 2, 2); }
+            g.fillStyle = '#585b60';
+            for (let i = 0; i < 4; i++) { g.fillRect(i * 64, 0, 2, 256); }
+            g.fillStyle = 'rgba(40,42,46,0.25)';
+            for (let i = 0; i < 6; i++) g.fillRect(Math.random() * 200, Math.random() * 200, 30 + Math.random() * 40, 20 + Math.random() * 30);
+            const tex = new THREE.CanvasTexture(cv);
+            tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+            return tex;
+        }
+
+        function createSkyTexture(night) {
+            const cv = document.createElement('canvas');
+            cv.width = 8; cv.height = 512;
+            const g = cv.getContext('2d');
+            const gr = g.createLinearGradient(0, 0, 0, 512);
+            const stops = night
+                ? [[0, '#14020a'], [0.4, '#4a0a12'], [0.5, '#7a1118'], [0.6, '#3b070c'], [1, '#2a0408']]
+                : [[0, '#2b6cc4'], [0.3, '#5b9fe3'], [0.45, '#b4d8f4'], [0.5, '#e3f0f8'], [0.56, '#cfe0ec'], [1, '#a9bccb']];
+            stops.forEach(([o, c]) => gr.addColorStop(o, c));
+            g.fillStyle = gr; g.fillRect(0, 0, 8, 512);
+            return new THREE.CanvasTexture(cv);
+        }
+
+        function createFloorDisplayTexture(text, color = '#38bdf8') {
+            const canvas = document.createElement('canvas');
+            canvas.width = 256; canvas.height = 128;
+            const ctx = canvas.getContext('2d');
+            ctx.fillStyle = '#050811';
+            ctx.fillRect(0, 0, 256, 128);
+            ctx.strokeStyle = '#334155';
+            ctx.lineWidth = 6;
+            ctx.strokeRect(4, 4, 248, 120);
+
+            ctx.fillStyle = color;
+            ctx.font = 'bold 54px Orbitron, monospace';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(text, 128, 66);
+
+            const tex = new THREE.CanvasTexture(canvas);
+            return tex;
+        }
+
+        function createButtonLabelTexture(label, sublabel, bgColor, textColor = '#ffffff') {
+            const canvas = document.createElement('canvas');
+            canvas.width = 256; canvas.height = 128;
+            const ctx = canvas.getContext('2d');
+            ctx.fillStyle = bgColor;
+            ctx.fillRect(0, 0, 256, 128);
+            ctx.strokeStyle = 'rgba(255,255,255,0.45)';
+            ctx.lineWidth = 6;
+            ctx.strokeRect(4, 4, 248, 120);
+
+            ctx.fillStyle = textColor;
+            let _fs = 34; ctx.font = 'bold ' + _fs + 'px Inter, sans-serif';
+            while (ctx.measureText(label).width > 232 && _fs > 14) { _fs--; ctx.font = 'bold ' + _fs + 'px Inter, sans-serif'; }
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(label, 128, sublabel ? 50 : 64);
+
+            if (sublabel) {
+                let _fs2 = 20; ctx.font = '600 ' + _fs2 + 'px Inter, sans-serif';
+                while (ctx.measureText(sublabel).width > 232 && _fs2 > 11) { _fs2--; ctx.font = '600 ' + _fs2 + 'px Inter, sans-serif'; }
+                ctx.fillStyle = 'rgba(255,255,255,0.85)';
+                ctx.fillText(sublabel, 128, 92);
+            }
+            return new THREE.CanvasTexture(canvas);
+        }
+
+        // =========================================================================
+        // 3. SCENE, RENDERER & WEBXR SETUP
+        // =========================================================================
+        const scene = new THREE.Scene();
+        scene.fog = new THREE.FogExp2(SRGB(0xd3e5f2), 0.0009);
+
+        const camera = new THREE.PerspectiveCamera(72, window.innerWidth / window.innerHeight, 0.08, 2600);
+
+        // Player Rig: represents the player's tracking origin (feet position in world space)
+        const playerRig = new THREE.Group();
+        playerRig.position.set(0, 0, 4.8); // Start on the city sidewalk outside the lobby
+        camera.position.set(0, 1.65, 0); // Eye height for Desktop/Mobile; WebXR overrides camera local pose
+        playerRig.add(camera);
+        scene.add(playerRig);
+
+        const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        renderer.outputEncoding = THREE.sRGBEncoding;
+        renderer.toneMapping = THREE.ACESFilmicToneMapping;
+        renderer.toneMappingExposure = 0.85;
+        renderer.shadowMap.enabled = true;
+        renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        renderer.xr.enabled = true;
+        renderer.xr.setReferenceSpaceType('local-floor');
+        document.body.appendChild(renderer.domElement);
+
+        // Sky dome + image-based lighting (reflections on glass and metal)
+        const skyTexDay = createSkyTexture(false), skyTexNight = createSkyTexture(true);
+        const skyMat = new THREE.MeshBasicMaterial({ map: skyTexDay, side: THREE.BackSide, fog: false, depthWrite: false });
+        const skyDome = new THREE.Mesh(new THREE.SphereGeometry(1100, 32, 16), skyMat);
+        skyDome.renderOrder = -10; skyDome.frustumCulled = false;
+        scene.add(skyDome);
+        const pmrem = new THREE.PMREMGenerator(renderer);
+        function makeEnv(tex) {
+            const s = new THREE.Scene();
+            s.add(new THREE.Mesh(new THREE.SphereGeometry(50, 32, 16), new THREE.MeshBasicMaterial({ map: tex, side: THREE.BackSide })));
+            return pmrem.fromScene(s, 0.02).texture;
+        }
+        const envDay = makeEnv(skyTexDay), envNight = makeEnv(skyTexNight);
+        scene.environment = envDay;
+
+        // Lighting
+        const hemiLight = new THREE.HemisphereLight(SRGB(0xcfe6ff), SRGB(0x7a7f86), 0.55);
+        scene.add(hemiLight);
+
+        const sunLight = new THREE.DirectionalLight(SRGB(0xfff1dc), 2.3);
+        sunLight.position.set(120, 380, 140);
+        sunLight.castShadow = true;
+        sunLight.shadow.mapSize.width = 2048;
+        sunLight.shadow.mapSize.height = 2048;
+        sunLight.shadow.camera.near = 10;
+        sunLight.shadow.camera.far = 900;
+        sunLight.shadow.bias = -0.0005;
+        sunLight.shadow.normalBias = 0.5;
+        const d = 160;
+        sunLight.shadow.camera.left = -d;
+        sunLight.shadow.camera.right = d;
+        sunLight.shadow.camera.top = d;
+        sunLight.shadow.camera.bottom = -d;
+        scene.add(sunLight);
+
+        // =========================================================================
+        // 4. GAME STATE & CONSTANTS
+        // =========================================================================
+        const FLOOR_80_HEIGHT = 240; // 80 stories * 3m = 240 meters high!
+        const PLANK_RAISE = 0.015; // la planche est surélevée de 1,5 cm par rapport au seuil
+        const state = {
+            started: false,
+            mode: 'LOBBY', // 'LOBBY', 'ELEVATOR_MOVING', 'PLANK', 'HERO', 'SKYBRUSH', 'FALLING'
+            targetMode: 'PLANK',
+            elevatorY: 0,
+            targetY: 0,
+            doorOpenAmount: 1.0, // 0 = closed, 1 = open
+            doorsTargetOpen: true,
+            keypadCode: '',
+            nightmare: false,
+            plankLength: 1.0,
+            plankWidth: 0.32,
+            plankRotDeg: 0,
+            propType: 'donut',
+            velocity: new THREE.Vector3(),
+            onGround: true,
+            thrustLeft: false,
+            thrustRight: false,
+            jumpScareTriggered: false,
+            spiderActive: false,
+            bend: 0,
+            bendVel: 0,
+            splat: false
+        };
+
+        // =========================================================================
+        // 5. WORLD CONSTRUCTION: CITY, GROUND LOBBY, SKYSCRAPER & PLANK
+        // =========================================================================
+        const woodTex = createWoodTexture();
+        woodTex.anisotropy = 8;
+        const dayWinTex = createBuildingWindowTexture(false);
+        const nightWinTex = createBuildingWindowTexture(true);
+        const MAXA = renderer.capabilities.getMaxAnisotropy();
+        dayWinTex.anisotropy = nightWinTex.anisotropy = MAXA;
+
+        const P = 48, SLAB = 34, RANGE = 6; // block pitch, sidewalk block size, city radius (in blocks)
+
+        // Asphalt road with lane markings and zebra crossings baked into a repeating tile
+        const streetTex = createStreetTexture();
+        streetTex.repeat.set(14, 14);
+        streetTex.offset.set(0.5, 0.5);
+        streetTex.anisotropy = MAXA;
+        const groundMesh = new THREE.Mesh(
+            new THREE.PlaneGeometry(672, 672),
+            new THREE.MeshStandardMaterial({ map: streetTex, roughness: 0.92, metalness: 0.0 })
+        );
+        groundMesh.rotation.x = -Math.PI / 2;
+        groundMesh.position.y = -0.15; // road level; sidewalks sit 15cm higher (curb)
+        groundMesh.receiveShadow = true;
+        scene.add(groundMesh);
+
+        // Geometry batching: the whole city is only 4 draw calls
+        class Batch {
+            constructor() { this.p = []; this.n = []; this.u = []; this.c = []; this.i = []; this.v = 0; }
+            quad(a, b, c, d, nx, ny, nz, uv, col) {
+                for (const q of [a, b, c, d]) { this.p.push(q[0], q[1], q[2]); this.n.push(nx, ny, nz); this.c.push(col.r, col.g, col.b); }
+                this.u.push(uv[0], uv[1], uv[2], uv[1], uv[2], uv[3], uv[0], uv[3]);
+                const o = this.v; this.i.push(o, o + 1, o + 2, o, o + 2, o + 3); this.v += 4;
+            }
+            box(cx, cy, cz, w, h, d, col, o = {}) {
+                const x0 = cx - w / 2, x1 = cx + w / 2, y0 = cy - h / 2, y1 = cy + h / 2, z0 = cz - d / 2, z1 = cz + d / 2;
+                const k = o.facade ? 1 / 12 : 1 / (o.tile || 4), uo = o.uo || 0, v0 = y0 * k, v1 = y1 * k;
+                if (o.sides !== false) {
+                    this.quad([x1, y0, z1], [x1, y0, z0], [x1, y1, z0], [x1, y1, z1], 1, 0, 0, [uo, v0, uo + d * k, v1], col);
+                    this.quad([x0, y0, z0], [x0, y0, z1], [x0, y1, z1], [x0, y1, z0], -1, 0, 0, [uo, v0, uo + d * k, v1], col);
+                    this.quad([x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1], 0, 0, 1, [uo, v0, uo + w * k, v1], col);
+                    this.quad([x1, y0, z0], [x0, y0, z0], [x0, y1, z0], [x1, y1, z0], 0, 0, -1, [uo, v0, uo + w * k, v1], col);
+                }
+                if (o.top !== false) this.quad([x0, y1, z1], [x1, y1, z1], [x1, y1, z0], [x0, y1, z0], 0, 1, 0, [x0 * k, z0 * k, x1 * k, z1 * k], col);
+            }
+            mesh(mat) {
+                const g = new THREE.BufferGeometry();
+                g.setAttribute('position', new THREE.Float32BufferAttribute(this.p, 3));
+                g.setAttribute('normal', new THREE.Float32BufferAttribute(this.n, 3));
+                g.setAttribute('uv', new THREE.Float32BufferAttribute(this.u, 2));
+                g.setAttribute('color', new THREE.Float32BufferAttribute(this.c, 3));
+                g.setIndex(new THREE.Uint32BufferAttribute(this.i, 1));
+                const m = new THREE.Mesh(g, mat);
+                m.castShadow = true; m.receiveShadow = true;
+                return m;
+            }
+        }
+        const BAT = { facade: new Batch(), roof: new Batch(), prop: new Batch(), side: new Batch() };
+        const tiers = []; // building volumes: used for collisions and for landing on roofs
+        const grey = (h) => SRGB(h).multiplyScalar(0.8 + Math.random() * 0.35);
+
+        // One building tier: window facade + tar roof + parapet + rooftop equipment
+        function addTier(cx, cz, w, d, y0, y1, tint, isTop, inset) {
+            const h = y1 - y0;
+            BAT.facade.box(cx, (y0 + y1) / 2, cz, w, h, d, tint, { facade: true, top: false, uo: 0.25 * Math.floor(Math.random() * 4) });
+            BAT.roof.box(cx, y1, cz, w, 0, d, SRGB(0xffffff).multiplyScalar(0.85 + Math.random() * 0.3), { sides: false, tile: 5 });
+            tiers.push({ x0: cx - w / 2, x1: cx + w / 2, z0: cz - d / 2, z1: cz + d / 2, y0, y1 });
+            const pc = SRGB(0xb9bdc3), t = 0.4, ph = 0.9;
+            BAT.prop.box(cx, y1 + ph / 2, cz - d / 2 + t / 2, w, ph, t, pc);
+            BAT.prop.box(cx, y1 + ph / 2, cz + d / 2 - t / 2, w, ph, t, pc);
+            BAT.prop.box(cx - w / 2 + t / 2, y1 + ph / 2, cz, t, ph, d - 2 * t, pc);
+            BAT.prop.box(cx + w / 2 - t / 2, y1 + ph / 2, cz, t, ph, d - 2 * t, pc);
+            const n = isTop ? 3 + Math.floor(Math.random() * 4) : 2;
+            for (let i = 0; i < n; i++) {
+                let px, pz, sx, sy, sz;
+                if (isTop) {
+                    px = cx + (Math.random() - 0.5) * (w - 6); pz = cz + (Math.random() - 0.5) * (d - 6);
+                    sx = 2 + Math.random() * 3; sy = 1 + Math.random() * 2; sz = 2 + Math.random() * 2.5;
+                } else {
+                    const side = Math.floor(Math.random() * 4), a = (Math.random() - 0.5) * (w - 6);
+                    px = side < 2 ? cx + a : cx + (side === 2 ? 1 : -1) * (w / 2 - inset / 2);
+                    pz = side < 2 ? cz + (side === 0 ? 1 : -1) * (d / 2 - inset / 2) : cz + a * (d / w);
+                    sx = 1 + Math.random() * 0.8; sy = 0.8 + Math.random() * 1.2; sz = 1 + Math.random() * 0.8;
+                }
+                BAT.prop.box(px, y1 + sy / 2, pz, sx, sy, sz, grey(0x9ea3aa));
+            }
+            if (isTop) {
+                BAT.prop.box(cx + w * 0.2, y1 + 1.6, cz - d * 0.2, 4, 3.2, 4, grey(0xa7acb3)); // stair/elevator bulkhead
+                if (Math.random() < 0.55) {
+                    const mh = 8 + Math.random() * 28, mx = cx - w * 0.25, mz = cz + d * 0.2;
+                    BAT.prop.box(mx, y1 + mh / 2, mz, 0.35, mh, 0.35, SRGB(0x9aa0a8));
+                    BAT.prop.box(mx, y1 + mh + 0.25, mz, 0.6, 0.5, 0.6, SRGB(0xff2a2a));
+                }
+                if (Math.random() < 0.4) { // water tank on legs
+                    const tx = cx - w * 0.15, tz = cz - d * 0.25;
+                    BAT.prop.box(tx, y1 + 2.5, tz, 3, 2.6, 3, grey(0x6e4b30));
+                    [[-1.2, -1.2], [1.2, -1.2], [-1.2, 1.2], [1.2, 1.2]].forEach(([a, b]) => BAT.prop.box(tx + a, y1 + 0.6, tz + b, 0.25, 1.2, 0.25, SRGB(0x3a3f45)));
+                }
+            }
+        }
+
+        // Main Skyscraper Tower (behind the elevator: x -9..9, z -16.35..-1.35)
+        addTier(0, -8.85, 18, 15, 0, 252, SRGB(0x9db8d0), false, 3);
+        addTier(0, -8.85, 12, 9, 252, 264, SRGB(0xb0c4d6), true, 3);
+
+        // Ground Floor Lobby Archway & Welcome Sign
+        const lobbyFrameMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.7, roughness: 0.25 });
+        const lobbyLeftWall = new THREE.Mesh(new THREE.BoxGeometry(4, 4.2, 3.2), lobbyFrameMat);
+        lobbyLeftWall.position.set(-3.2, 2.1, 0);
+        scene.add(lobbyLeftWall);
+
+        const lobbyRightWall = new THREE.Mesh(new THREE.BoxGeometry(4, 4.2, 3.2), lobbyFrameMat);
+        lobbyRightWall.position.set(3.2, 2.1, 0);
+        scene.add(lobbyRightWall);
+
+        const lobbyHeader = new THREE.Mesh(new THREE.BoxGeometry(10.4, 1.2, 3.4), lobbyFrameMat);
+        lobbyHeader.position.set(0, 4.6, 0);
+        scene.add(lobbyHeader);
+
+        function createSignTexture(title, sub) {
+            const canvas = document.createElement('canvas');
+            canvas.width = 1024; canvas.height = 165; // même proportions que l'enseigne (5,6 x 0,9 m)
+            const ctx = canvas.getContext('2d');
+            ctx.fillStyle = '#0f172a'; ctx.fillRect(0, 0, 1024, 165);
+            ctx.strokeStyle = 'rgba(251,191,36,0.55)'; ctx.lineWidth = 6; ctx.strokeRect(5, 5, 1014, 155);
+            ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+            let fs = 70; ctx.font = '800 ' + fs + 'px Orbitron, Inter, sans-serif';
+            while (ctx.measureText(title).width > 940 && fs > 20) { fs -= 2; ctx.font = '800 ' + fs + 'px Orbitron, Inter, sans-serif'; }
+            ctx.fillStyle = '#fbbf24'; ctx.fillText(title, 512, 70);
+            ctx.font = '600 30px Inter, sans-serif'; ctx.fillStyle = 'rgba(255,255,255,0.85)'; ctx.fillText(sub, 512, 130);
+            return new THREE.CanvasTexture(canvas);
+        }
+        const signTex = createSignTexture("BULDING PLANCHE EXPÉRIENCE", "HALL DES ASCENSEURS • 80 ÉTAGES");
+        const lobbySign = new THREE.Mesh(
+            new THREE.PlaneGeometry(5.6, 0.9),
+            new THREE.MeshBasicMaterial({ map: signTex })
+        );
+        lobbySign.position.set(0, 4.6, 1.72);
+        scene.add(lobbySign);
+
+        // 80th Floor Ledge & Plank Assembly (at Y = FLOOR_80_HEIGHT)
+        const plankPivot = new THREE.Group();
+        plankPivot.position.set(0, FLOOR_80_HEIGHT, 1.25); // Extends outward toward +Z
+        scene.add(plankPivot);
+
+        // Concrete threshold sill at the 80th floor doorway
+        const sillMesh = new THREE.Mesh(
+            new THREE.BoxGeometry(2.6, 0.3, 0.6),
+            new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.7 })
+        );
+        sillMesh.position.set(0, -0.15, -0.1);
+        plankPivot.add(sillMesh);
+
+        // The Wooden Plank Mesh
+        const plankGeo = new THREE.BoxGeometry(1, 0.05, 1, 1, 1, 32);
+        const plankMat = new THREE.MeshStandardMaterial({
+            map: woodTex,
+            roughness: 0.85,
+            metalness: 0.05
+        });
+        const plankMesh = new THREE.Mesh(plankGeo, plankMat);
+        plankMesh.castShadow = true;
+        plankMesh.receiveShadow = true;
+        plankPivot.add(plankMesh);
+        const plankBaseY = Float32Array.from(plankGeo.attributes.position.array.filter((_, i) => i % 3 === 1));
+
+        // Prop at the tip of the plank (Donut or Birthday Cake)
+        const propGroup = new THREE.Group();
+        plankPivot.add(propGroup);
+
+        function rebuildPlankGeometry() {
+            plankMesh.scale.set(state.plankWidth, 1, state.plankLength);
+            plankMesh.position.set(0, -0.025 + PLANK_RAISE, state.plankLength / 2);
+            woodTex.repeat.set(1, Math.max(0.4, state.plankLength / 1.5));
+            plankPivot.rotation.y = THREE.MathUtils.degToRad(state.plankRotDeg);
+
+            // Clear old prop
+            while (propGroup.children.length > 0) {
+                propGroup.remove(propGroup.children[0]);
+            }
+            propGroup.position.set(0, PLANK_RAISE, state.plankLength - 0.25);
+
+            if (state.propType === 'donut') {
+                const dough = new THREE.Mesh(
+                    new THREE.TorusGeometry(0.11, 0.048, 14, 28),
+                    new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.6 })
+                );
+                dough.rotation.x = Math.PI / 2;
+                dough.position.y = 0.048;
+                const icing = new THREE.Mesh(
+                    new THREE.TorusGeometry(0.11, 0.05, 14, 28, Math.PI * 2),
+                    new THREE.MeshStandardMaterial({ color: 0xf472b6, roughness: 0.25 })
+                );
+                icing.rotation.x = Math.PI / 2;
+                icing.position.y = 0.056;
+                propGroup.add(dough, icing);
+            } else if (state.propType === 'cake') {
+                const base = new THREE.Mesh(
+                    new THREE.CylinderGeometry(0.15, 0.15, 0.12, 24),
+                    new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.4 })
+                );
+                base.position.y = 0.06;
+                const candle = new THREE.Mesh(
+                    new THREE.CylinderGeometry(0.012, 0.012, 0.09, 10),
+                    new THREE.MeshStandardMaterial({ color: 0x38bdf8 })
+                );
+                candle.position.y = 0.16;
+                const flame = new THREE.Mesh(
+                    new THREE.SphereGeometry(0.018, 8, 8),
+                    new THREE.MeshBasicMaterial({ color: 0xfbbf24 })
+                );
+                flame.position.y = 0.215;
+                propGroup.add(base, candle, flame);
+            }
+        }
+        rebuildPlankGeometry();
+
+        // =========================================================================
+        // 6. THE ELEVATOR CAR & INTERACTIVE CONTROL PANELS
+        // =========================================================================
+        const elevatorGroup = new THREE.Group();
+        elevatorGroup.position.set(0, 0, 0);
+        scene.add(elevatorGroup);
+        const railMat = new THREE.MeshStandardMaterial({ color: 0x2b3138, metalness: 0.8, roughness: 0.4 });
+        [-1.42, 1.42].forEach(rx => {
+            const rail = new THREE.Mesh(new THREE.BoxGeometry(0.12, FLOOR_80_HEIGHT + 24, 0.12), railMat);
+            rail.position.set(rx, (FLOOR_80_HEIGHT + 24) / 2, -1.0);
+            scene.add(rail);
+        });
+
+        const elevWidth = 2.4;
+        const elevDepth = 2.5;
+        const elevHeight = 2.65;
+
+        const metalDark = new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.8, roughness: 0.25 });
+        const metalBrushed = new THREE.MeshStandardMaterial({ color: 0x64748b, metalness: 0.75, roughness: 0.3 });
+        const glassMat = new THREE.MeshStandardMaterial({ color: 0x8e99a8, roughness: 0.38, metalness: 0.85 }); // solid steel panels (no windows)
+
+        // Floor & Ceiling
+        const elevFloor = new THREE.Mesh(new THREE.BoxGeometry(elevWidth, 0.12, elevDepth), metalDark);
+        elevFloor.position.set(0, -0.05, 0);
+        elevFloor.receiveShadow = true;
+        elevatorGroup.add(elevFloor);
+
+        const elevCeiling = new THREE.Mesh(new THREE.BoxGeometry(elevWidth, 0.14, elevDepth), metalDark);
+        elevCeiling.position.set(0, elevHeight + 0.07, 0);
+        elevatorGroup.add(elevCeiling);
+
+        // Elevator Interior Light
+        const elevLight = new THREE.PointLight(0xfff7ed, 1.35, 6);
+        elevLight.position.set(0, elevHeight - 0.15, 0);
+        elevatorGroup.add(elevLight);
+        const ceilPanel = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.02, 1.2), new THREE.MeshBasicMaterial({ color: 0xfff4e0 }));
+        ceilPanel.position.set(0, elevHeight - 0.005, 0);
+        elevatorGroup.add(ceilPanel);
+
+        // Back Wall (Glass panoramic window looking back at the tower/city)
+        const backGlass = new THREE.Mesh(new THREE.BoxGeometry(elevWidth, elevHeight, 0.06), glassMat);
+        backGlass.position.set(0, elevHeight / 2, -elevDepth / 2);
+        elevatorGroup.add(backGlass);
+
+        // Left & Right Side Walls (Half metallic panel + panoramic glass upper)
+        [-1, 1].forEach(side => {
+            const lowerWall = new THREE.Mesh(new THREE.BoxGeometry(0.08, 1.15, elevDepth), metalBrushed);
+            lowerWall.position.set(side * elevWidth / 2, 0.575, 0);
+            elevatorGroup.add(lowerWall);
+
+            const upperGlass = new THREE.Mesh(new THREE.BoxGeometry(0.04, elevHeight - 1.15, elevDepth), glassMat);
+            upperGlass.position.set(side * elevWidth / 2, 1.15 + (elevHeight - 1.15) / 2, 0);
+            elevatorGroup.add(upperGlass);
+
+            // Handrail
+            const rail = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, elevDepth - 0.3, 12), metalBrushed);
+            rail.rotation.x = Math.PI / 2;
+            rail.position.set(side * (elevWidth / 2 - 0.09), 0.95, 0);
+            elevatorGroup.add(rail);
+        });
+
+        // Sliding Front Doors (at Z = +elevDepth/2)
+        const doorLeft = new THREE.Mesh(new THREE.BoxGeometry(elevWidth / 2, elevHeight, 0.06), metalBrushed);
+        const doorRight = new THREE.Mesh(new THREE.BoxGeometry(elevWidth / 2, elevHeight, 0.06), metalBrushed);
+        doorLeft.position.set(-elevWidth / 4, elevHeight / 2, elevDepth / 2);
+        doorRight.position.set(elevWidth / 4, elevHeight / 2, elevDepth / 2);
+        elevatorGroup.add(doorLeft, doorRight);
+
+        // Digital Floor Indicator above doorway
+        let displayTex = createFloorDisplayTexture('01');
+        const floorDisplayMesh = new THREE.Mesh(
+            new THREE.PlaneGeometry(0.55, 0.26),
+            new THREE.MeshBasicMaterial({ map: displayTex })
+        );
+        floorDisplayMesh.position.set(0, elevHeight - 0.22, elevDepth / 2 - 0.05);
+        floorDisplayMesh.rotation.y = Math.PI;
+        elevatorGroup.add(floorDisplayMesh);
+
+        function updateElevatorDisplay(text, color = '#38bdf8') {
+            if (displayTex) displayTex.dispose();
+            displayTex = createFloorDisplayTexture(text, color);
+            floorDisplayMesh.material.map = displayTex;
+            floorDisplayMesh.material.needsUpdate = true;
+        }
+
+        // Interactive Button Registry (for Desktop Raycast & VR Controllers)
+        const interactiveButtons = [];
+
+        function pressNudge(btn) {
+            const bp = btn.userData.basePos;
+            if (btn.userData.pressZ) btn.position.z = bp.z + btn.userData.pressZ;
+            else btn.position.x = bp.x + (bp.x > 0 ? 0.018 : -0.018);
+        }
+
+        function createElevatorButton(parent, label, sublabel, bgColor, pos, rotY, size, onPress) {
+            const tex = createButtonLabelTexture(label, sublabel, bgColor);
+            const mat = new THREE.MeshStandardMaterial({
+                map: tex,
+                emissive: new THREE.Color(bgColor),
+                emissiveIntensity: 0.25,
+                roughness: 0.3
+            });
+            const mesh = new THREE.Mesh(new THREE.BoxGeometry(size[0], size[1], 0.04), mat);
+            mesh.position.copy(pos);
+            mesh.rotation.y = rotY;
+            mesh.userData = {
+                isButton: true,
+                label,
+                bgColor,
+                basePos: pos.clone(),
+                pressZ: Math.abs(rotY) < 0.01 ? -0.018 : 0,
+                onPress
+            };
+            parent.add(mesh);
+            interactiveButtons.push(mesh);
+            return mesh;
+        }
+
+        // Main Floor Selection Panel (Right Interior Wall)
+        const mainPanelBacking = new THREE.Mesh(
+            new THREE.BoxGeometry(0.06, 1.15, 0.56),
+            new THREE.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.6, roughness: 0.3 })
+        );
+        mainPanelBacking.position.set(elevWidth / 2 - 0.06, 1.32, 0.45);
+        elevatorGroup.add(mainPanelBacking);
+
+        const panelX = elevWidth / 2 - 0.095;
+        createElevatorButton(
+            elevatorGroup, 'PLANCHE', '80E ÉTAGE', '#d97706',
+            new THREE.Vector3(panelX, 1.62, 0.45), -Math.PI / 2, [0.42, 0.20],
+            () => startElevatorRide('PLANK', FLOOR_80_HEIGHT)
+        );
+        createElevatorButton(
+            elevatorGroup, 'ACADÉMIE DES HÉROS', 'JETPACK-FUSÉE', '#0284c7',
+            new THREE.Vector3(panelX, 1.36, 0.45), -Math.PI / 2, [0.42, 0.20],
+            () => startElevatorRide('HERO', FLOOR_80_HEIGHT)
+        );
+        createElevatorButton(
+            elevatorGroup, 'PINCEAU CÉLESTE', 'PEINDRE LE CIEL', '#7c3aed',
+            new THREE.Vector3(panelX, 1.10, 0.45), -Math.PI / 2, [0.42, 0.20],
+            () => startElevatorRide('SKYBRUSH', FLOOR_80_HEIGHT)
+        );
+        createElevatorButton(
+            elevatorGroup, 'HALL', 'REZ-DE-CHAUSSÉE', '#334155',
+            new THREE.Vector3(panelX, 0.86, 0.45), -Math.PI / 2, [0.42, 0.16],
+            () => startElevatorRide('LOBBY', 0)
+        );
+
+        // Secret Keypad Panel (Left Interior Wall — Type 666!)
+        const keypadBacking = new THREE.Mesh(
+            new THREE.BoxGeometry(0.06, 0.85, 0.48),
+            new THREE.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.6, roughness: 0.3 })
+        );
+        keypadBacking.position.set(-elevWidth / 2 + 0.06, 1.35, 0.45);
+        elevatorGroup.add(keypadBacking);
+
+        const kpX = -elevWidth / 2 + 0.095;
+        const keys = [
+            ['1', 1.62, 0.32], ['2', 1.62, 0.45], ['3', 1.62, 0.58],
+            ['4', 1.46, 0.32], ['5', 1.46, 0.45], ['6', 1.46, 0.58],
+            ['7', 1.30, 0.32], ['8', 1.30, 0.45], ['9', 1.30, 0.58],
+            ['CLR', 1.14, 0.32], ['0', 1.14, 0.45], ['GO', 1.14, 0.58]
+        ];
+        keys.forEach(([k, ky, kz]) => {
+            const bg = k === '6' ? '#3f1d24' : (k === 'CLR' ? '#7f1d1d' : '#1e293b');
+            createElevatorButton(
+                elevatorGroup, k, '', bg,
+                new THREE.Vector3(kpX, ky, kz), Math.PI / 2, [0.11, 0.13],
+                () => handleKeypadPress(k)
+            );
+        });
+
+        // ---------------------------------------------------------------------
+        // MENU PLANCHE (mur du fond de l'ascenseur) : utilisable en VR (laser / pincement),
+        // sur PC (réticule + clic / E) et sur mobile (toucher)
+        // ---------------------------------------------------------------------
+        const PLANK_LEN_MIN = 0.5, PLANK_LEN_MAX = 5.0, PLANK_W_MIN = 0.15, PLANK_W_MAX = 0.65;
+        const PROP_CYCLE = ['donut', 'cake', 'none'];
+        const PROP_NAMES = { donut: 'DONUT', cake: 'GÂTEAU', none: 'AUCUN' };
+
+        const menuBacking = new THREE.Mesh(
+            new THREE.BoxGeometry(1.0, 1.04, 0.04),
+            new THREE.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.6, roughness: 0.3 })
+        );
+        menuBacking.position.set(0, 1.44, -elevDepth / 2 + 0.05);
+        elevatorGroup.add(menuBacking);
+
+        const menuZ = -elevDepth / 2 + 0.085;
+        const menuTitle = new THREE.Mesh(
+            new THREE.BoxGeometry(0.88, 0.12, 0.02),
+            new THREE.MeshStandardMaterial({ map: createButtonLabelTexture('MENU DE LA PLANCHE', '', '#92400e'), roughness: 0.4 })
+        );
+        menuTitle.position.set(0, 1.84, menuZ);
+        elevatorGroup.add(menuTitle);
+
+        const menuBtns = {};
+        function relabelButton(btn, label, sublabel) {
+            btn.userData.label = label;
+            const tex = createButtonLabelTexture(label, sublabel, btn.userData.bgColor);
+            if (btn.material.map) btn.material.map.dispose();
+            btn.material.map = tex;
+            btn.material.needsUpdate = true;
+        }
+        const fmtM = (v) => v.toFixed(2).replace('.', ',') + ' m';
+
+        function refreshPlankMenu() {
+            const L = fmtM(state.plankLength), W = fmtM(state.plankWidth);
+            relabelButton(menuBtns.lenMinus, 'LONGUEUR −', L);
+            relabelButton(menuBtns.lenPlus, 'LONGUEUR +', L);
+            relabelButton(menuBtns.widMinus, 'LARGEUR −', W);
+            relabelButton(menuBtns.widPlus, 'LARGEUR +', W);
+            relabelButton(menuBtns.prop, 'OBJET : ' + PROP_NAMES[state.propType], 'toucher pour changer');
+            const sl = document.getElementById('slider-length'), sw = document.getElementById('slider-width'), sp = document.getElementById('select-prop');
+            if (sl) { sl.value = state.plankLength; document.getElementById('val-length').textContent = fmtM(state.plankLength); }
+            if (sw) { sw.value = state.plankWidth; document.getElementById('val-width').textContent = fmtM(state.plankWidth); }
+            if (sp) sp.value = state.propType;
+        }
+        function changePlank(dLen, dWid) {
+            state.plankLength = Math.min(PLANK_LEN_MAX, Math.max(PLANK_LEN_MIN, Math.round((state.plankLength + dLen) * 100) / 100));
+            state.plankWidth = Math.min(PLANK_W_MAX, Math.max(PLANK_W_MIN, Math.round((state.plankWidth + dWid) * 100) / 100));
+            rebuildPlankGeometry();
+            refreshPlankMenu();
+            sound.playButtonBeep(dLen + dWid > 0 ? 1100 : 700);
+        }
+        const mkMenuBtn = (key, label, sub, color, x, y, w) => {
+            menuBtns[key] = createElevatorButton(elevatorGroup, label, sub, color,
+                new THREE.Vector3(x, y, menuZ), 0, [w, 0.17], null);
+            return menuBtns[key];
+        };
+        mkMenuBtn('lenMinus', 'LONGUEUR −', '', '#b45309', -0.225, 1.64, 0.43).userData.onPress = () => changePlank(-0.1, 0);
+        mkMenuBtn('lenPlus', 'LONGUEUR +', '', '#b45309', 0.225, 1.64, 0.43).userData.onPress = () => changePlank(0.1, 0);
+        mkMenuBtn('widMinus', 'LARGEUR −', '', '#0e7490', -0.225, 1.44, 0.43).userData.onPress = () => changePlank(0, -0.05);
+        mkMenuBtn('widPlus', 'LARGEUR +', '', '#0e7490', 0.225, 1.44, 0.43).userData.onPress = () => changePlank(0, 0.05);
+        mkMenuBtn('prop', 'OBJET', '', '#9d174d', 0, 1.24, 0.88).userData.onPress = () => {
+            const next = PROP_CYCLE[(PROP_CYCLE.indexOf(state.propType) + 1) % PROP_CYCLE.length];
+            state.propType = next;
+            rebuildPlankGeometry();
+            refreshPlankMenu();
+            sound.playButtonBeep(900);
+        };
+        mkMenuBtn('reset', 'RÉINITIALISER', '', '#334155', 0, 1.04, 0.88).userData.onPress = () => {
+            state.plankLength = 1.0; state.plankWidth = 0.32; state.propType = 'donut';
+            rebuildPlankGeometry();
+            refreshPlankMenu();
+            sound.playButtonBeep(800);
+        };
+        refreshPlankMenu();
+
+        // =========================================================================
+        // 7. SURROUNDING PROCEDURAL CITYSCAPE, TRAFFIC, HELICOPTER & FIRES
+        // =========================================================================
+        const cityGroup = new THREE.Group();
+        scene.add(cityGroup);
+        const rooftopFires = [];
+        const TINTS = [0xaecbe3, 0x8d9aa8, 0xd8cdb8, 0x9bc4c9, 0xc9a58e, 0xbcc3cc, 0x7f93ab];
+
+        for (let gx = -RANGE; gx <= RANGE; gx++) {
+            for (let gz = -RANGE; gz <= RANGE; gz++) {
+                const cx = gx * P, cz = gz * P;
+                BAT.side.box(cx, -0.075, cz, SLAB, 0.15, SLAB, SRGB(0xffffff), { tile: 4 }); // sidewalk block with curb
+                if (gx === 0 && gz === 0) continue; // plaza + main tower
+
+                const w = 3 * (6 + Math.floor(Math.random() * 5)), d = 3 * (6 + Math.floor(Math.random() * 5));
+                const bx = cx + (Math.random() - 0.5) * (SLAB - 4 - w), bz = cz + (Math.random() - 0.5) * (SLAB - 4 - d);
+                const H = 3 * Math.round((24 + Math.pow(Math.random(), 1.4) * 195) / 3); // 24..219m: always below the 80th floor
+                const tint = SRGB(TINTS[Math.floor(Math.random() * TINTS.length)]).multiplyScalar(0.85 + Math.random() * 0.3);
+
+                const tl = [];
+                if (H < 45) tl.push([w, d, 0, H]);
+                else {
+                    const h1 = 3 * Math.round(H * (0.5 + Math.random() * 0.25) / 3);
+                    tl.push([w, d, 0, h1]);
+                    const w2 = w - 6, d2 = d - 6;
+                    if (H > 120 && w2 >= 18 && Math.random() > 0.45) {
+                        const h2 = 3 * Math.round((h1 + (H - h1) * 0.6) / 3);
+                        tl.push([w2, d2, h1, h2]); tl.push([w2 - 6, d2 - 6, h2, H]);
+                    } else tl.push([w2, d2, h1, H]);
+                }
+                tl.forEach((t, idx) => addTier(bx, bz, t[0], t[1], t[2], t[3], tint, idx === tl.length - 1, 3));
+
+                // Hero Academy target fires on select rooftops
+                if (H > 110 && H < 230 && rooftopFires.length < 10 && Math.random() > 0.55) {
+                    const fireGroup = new THREE.Group();
+                    fireGroup.position.set(bx, H + 0.9, bz);
+                    const flameMesh = new THREE.Mesh(new THREE.ConeGeometry(2.4, 5.5, 10), new THREE.MeshBasicMaterial({ color: 0xf97316 }));
+                    flameMesh.position.y = 2.5;
+                    const innerFlame = new THREE.Mesh(new THREE.ConeGeometry(1.4, 3.8, 8), new THREE.MeshBasicMaterial({ color: 0xfef08a }));
+                    innerFlame.position.y = 1.9;
+                    fireGroup.add(flameMesh, innerFlame);
+                    fireGroup.userData = { active: true, health: 1.0 };
+                    cityGroup.add(fireGroup);
+                    rooftopFires.push(fireGroup);
+                }
+            }
+        }
+
+        const facadeMat = new THREE.MeshStandardMaterial({ map: dayWinTex, vertexColors: true, roughness: 0.28, metalness: 0.55 });
+        const roofTex = createRoofTexture(); roofTex.anisotropy = MAXA;
+        const concreteTex = createConcreteTexture(); concreteTex.anisotropy = MAXA;
+        scene.add(BAT.facade.mesh(facadeMat));
+        scene.add(BAT.roof.mesh(new THREE.MeshStandardMaterial({ map: roofTex, vertexColors: true, roughness: 0.95, metalness: 0.0 })));
+        scene.add(BAT.prop.mesh(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7, metalness: 0.3 })));
+        scene.add(BAT.side.mesh(new THREE.MeshStandardMaterial({ map: concreteTex, vertexColors: true, roughness: 0.9, metalness: 0.0 })));
+        // ---- Landscape: mountains, foothills and forests all around the city ----
+        const sstep = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+        function hash2(x, y) { const v = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return v - Math.floor(v); }
+        function vnoise(x, y) {
+            const xi = Math.floor(x), yi = Math.floor(y), xf = x - xi, yf = y - yi;
+            const u = xf * xf * (3 - 2 * xf), v = yf * yf * (3 - 2 * yf);
+            const a = hash2(xi, yi), b = hash2(xi + 1, yi), c = hash2(xi, yi + 1), d = hash2(xi + 1, yi + 1);
+            return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
+        }
+        function ridged(x, y) {
+            let amp = 1, f = 1, sum = 0, norm = 0;
+            for (let i = 0; i < 5; i++) { const n = 1 - Math.abs(vnoise(x * f, y * f) * 2 - 1); sum += n * n * amp; norm += amp; amp *= 0.5; f *= 2.03; }
+            return sum / norm;
+        }
+        function terrainH(x, z) {
+            const r = Math.hypot(x, z), q = Math.max(Math.abs(x), Math.abs(z));
+            const mount = sstep(560, 1050, r) * (70 + 540 * ridged(x * 0.0016 + 11, z * 0.0016 + 7));
+            const hills = sstep(345, 640, q) * 24 * vnoise(x * 0.006, z * 0.006);
+            return -0.5 + mount + hills;
+        }
+        (function buildLandscape() {
+            const SEG = 180, SIZE = 3600;
+            const geo = new THREE.PlaneGeometry(SIZE, SIZE, SEG, SEG);
+            geo.rotateX(-Math.PI / 2);
+            const pos = geo.attributes.position;
+            for (let i = 0; i < pos.count; i++) pos.setY(i, terrainH(pos.getX(i), pos.getZ(i)));
+            geo.computeVertexNormals();
+            const nor = geo.attributes.normal, cols = new Float32Array(pos.count * 3);
+            const grass = SRGB(0x5b8a3c), dark = SRGB(0x2f5a2e), rock = SRGB(0x7a756d), snow = SRGB(0xf1f4f7), c = new THREE.Color();
+            for (let i = 0; i < pos.count; i++) {
+                const h = pos.getY(i), slope = 1 - nor.getY(i);
+                c.copy(grass).lerp(dark, sstep(30, 170, h));
+                c.lerp(rock, Math.max(sstep(0.16, 0.38, slope), sstep(190, 320, h) * 0.85));
+                c.lerp(snow, sstep(340, 420, h) * (1 - sstep(0.25, 0.5, slope)));
+                c.multiplyScalar(0.88 + 0.24 * vnoise(pos.getX(i) * 0.05, pos.getZ(i) * 0.05));
+                cols[i * 3] = c.r; cols[i * 3 + 1] = c.g; cols[i * 3 + 2] = c.b;
+            }
+            geo.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+            const terrain = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.96, metalness: 0 }));
+            terrain.frustumCulled = false;
+            scene.add(terrain);
+
+            // Forests: instanced pines and broadleaf trees, in patches, below the tree line, on gentle slopes
+            const pineGeo = new THREE.ConeGeometry(1, 1, 6); pineGeo.translate(0, 0.5, 0);
+            const leafGeo = new THREE.IcosahedronGeometry(1, 0);
+            const treeMat = new THREE.MeshStandardMaterial({ roughness: 0.95, metalness: 0, flatShading: true });
+            const NP = 4200, NL = 1600;
+            const pines = new THREE.InstancedMesh(pineGeo, treeMat, NP);
+            const leafs = new THREE.InstancedMesh(leafGeo, treeMat, NL);
+            pines.frustumCulled = leafs.frustumCulled = false;
+            const dummy = new THREE.Object3D(), tc = new THREE.Color();
+            let np = 0, nl = 0, tries = 0;
+            while ((np < NP || nl < NL) && tries++ < 120000) {
+                const ang = Math.random() * Math.PI * 2, rad = 350 + Math.pow(Math.random(), 0.7) * 1250;
+                const x = Math.cos(ang) * rad, z = Math.sin(ang) * rad;
+                if (Math.max(Math.abs(x), Math.abs(z)) < 350) continue;
+                const y = terrainH(x, z);
+                if (y > 230 || vnoise(x * 0.011 + 3, z * 0.011 + 9) < 0.42) continue;
+                if (Math.abs(terrainH(x + 8, z) - y) / 8 > 0.7 || Math.abs(terrainH(x, z + 8) - y) / 8 > 0.7) continue;
+                const sc = 0.8 + Math.random() * 0.9;
+                if (y < 60 && Math.random() < 0.3 && nl < NL) {
+                    dummy.position.set(x, y + 4.2 * sc, z); dummy.scale.setScalar(4.5 * sc); dummy.rotation.set(0, Math.random() * 6, 0);
+                    dummy.updateMatrix(); leafs.setMatrixAt(nl, dummy.matrix);
+                    tc.copy(SRGB(0x3f7a2f)).multiplyScalar(0.7 + Math.random() * 0.5); leafs.setColorAt(nl++, tc);
+                } else if (np < NP) {
+                    dummy.position.set(x, y, z); dummy.scale.set(4.2 * sc, 20 * sc, 4.2 * sc); dummy.rotation.set(0, Math.random() * 6, 0);
+                    dummy.updateMatrix(); pines.setMatrixAt(np, dummy.matrix);
+                    tc.copy(SRGB(0x24502c)).multiplyScalar(0.7 + Math.random() * 0.6); pines.setColorAt(np++, tc);
+                }
+            }
+            pines.count = np; leafs.count = nl;
+            pines.instanceMatrix.needsUpdate = leafs.instanceMatrix.needsUpdate = true;
+            pines.instanceColor.needsUpdate = leafs.instanceColor.needsUpdate = true;
+            scene.add(pines, leafs);
+        })();
+
+
+        // Drifting Mid-Altitude Clouds
+        const clouds = [];
+        const cloudMat = new THREE.MeshLambertMaterial({
+            color: 0xffffff, transparent: true, opacity: 0.72
+        });
+        for (let c = 0; c < 10; c++) {
+            const cloud = new THREE.Group();
+            const puffs = 3 + Math.floor(Math.random() * 4);
+            for (let p = 0; p < puffs; p++) {
+                const puff = new THREE.Mesh(
+                    new THREE.DodecahedronGeometry(8 + Math.random() * 10, 1),
+                    cloudMat
+                );
+                puff.position.set((p - puffs / 2) * 11, (Math.random() - 0.5) * 4, (Math.random() - 0.5) * 8);
+                puff.scale.set(1.4, 0.55, 1.0);
+                cloud.add(puff);
+            }
+            cloud.position.set(
+                (Math.random() - 0.5) * 550,
+                255 + Math.random() * 80,
+                (Math.random() - 0.5) * 550
+            );
+            scene.add(cloud);
+            clouds.push(cloud);
+        }
+
+        // Cars driving on the street grid (right-hand traffic)
+        const cars = [];
+        const carColors = [0xc62828, 0xf9a825, 0x1565c0, 0xeceff1, 0x2e7d32, 0x212121, 0x8d6e63];
+        const carMats = carColors.map(c => new THREE.MeshStandardMaterial({ color: SRGB(c), roughness: 0.35, metalness: 0.6 }));
+        const cabMat = new THREE.MeshStandardMaterial({ color: SRGB(0x1b2430), roughness: 0.15, metalness: 0.6 });
+        const carBodyGeo = new THREE.BoxGeometry(1.85, 0.75, 4.4), carCabGeo = new THREE.BoxGeometry(1.6, 0.6, 2.2);
+        for (let i = 0; i < 60; i++) {
+            const alongX = i % 2 === 0, sgn = Math.random() > 0.5 ? 1 : -1;
+            const street = (Math.floor(Math.random() * 12) - 6 + 0.5) * P;
+            const lane = Math.random() > 0.5 ? 1.75 : 5.25;
+            const car = new THREE.Group();
+            const body = new THREE.Mesh(carBodyGeo, carMats[i % carMats.length]); body.position.y = 0.55;
+            const cab = new THREE.Mesh(carCabGeo, cabMat); cab.position.set(0, 1.2, -0.2);
+            car.add(body, cab);
+            const run = (Math.random() - 0.5) * 520;
+            if (alongX) { car.position.set(run, -0.15, street + sgn * lane); car.rotation.y = sgn > 0 ? Math.PI / 2 : -Math.PI / 2; }
+            else { car.position.set(street - sgn * lane, -0.15, run); car.rotation.y = sgn > 0 ? 0 : Math.PI; }
+            car.userData = { alongX, speed: sgn * (10 + Math.random() * 10) };
+            scene.add(car);
+            cars.push(car);
+        }
+
+        // Circling City Helicopter
+        const heliGroup = new THREE.Group();
+        const heliBody = new THREE.Mesh(
+            new THREE.BoxGeometry(1.8, 1.5, 4.4),
+            new THREE.MeshStandardMaterial({ color: 0x0284c7, metalness: 0.6, roughness: 0.3 })
+        );
+        const heliTail = new THREE.Mesh(
+            new THREE.BoxGeometry(0.4, 0.5, 3.2),
+            new THREE.MeshStandardMaterial({ color: 0xf8fafc })
+        );
+        heliTail.position.set(0, 0.2, -3.4);
+        const heliRotor = new THREE.Mesh(
+            new THREE.BoxGeometry(7.2, 0.08, 0.28),
+            new THREE.MeshBasicMaterial({ color: 0x0f172a })
+        );
+        heliRotor.position.set(0, 0.95, 0);
+        heliGroup.add(heliBody, heliTail, heliRotor);
+        scene.add(heliGroup);
+
+        // =========================================================================
+        // 8. NIGHTMARE (666) HORROR ENTITIES (Giant Spider & Ghostly Bus)
+        // =========================================================================
+        const spiderGroup = new THREE.Group();
+        spiderGroup.visible = false;
+        const spiderMat = new THREE.MeshStandardMaterial({ color: 0x09090b, roughness: 0.4 });
+        const spiderAbdomen = new THREE.Mesh(new THREE.SphereGeometry(0.22, 12, 12), spiderMat);
+        spiderAbdomen.scale.set(1, 0.8, 1.35);
+        spiderAbdomen.position.z = -0.22;
+        const spiderHead = new THREE.Mesh(new THREE.SphereGeometry(0.13, 10, 10), spiderMat);
+        spiderHead.position.z = 0.08;
+        spiderGroup.add(spiderAbdomen, spiderHead);
+
+        // Glowing Red Eyes
+        [-0.045, 0.045].forEach(ex => {
+            const eye = new THREE.Mesh(
+                new THREE.SphereGeometry(0.022, 6, 6),
+                new THREE.MeshBasicMaterial({ color: 0xff0000 })
+            );
+            eye.position.set(ex, 0.04, 0.19);
+            spiderGroup.add(eye);
+        });
+
+        // 8 Spider Legs
+        const spiderLegs = [];
+        for (let side of [-1, 1]) {
+            for (let l = 0; l < 4; l++) {
+                const legPivot = new THREE.Group();
+                legPivot.position.set(side * 0.1, 0.02, -0.12 + l * 0.08);
+                const legSeg = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.008, 0.42, 6), spiderMat);
+                legSeg.position.set(side * 0.16, -0.04, 0);
+                legSeg.rotation.z = side * 0.95;
+                legPivot.add(legSeg);
+                spiderGroup.add(legPivot);
+                spiderLegs.push({ pivot: legPivot, phase: l * 1.4 + (side > 0 ? 0 : Math.PI) });
+            }
+        }
+        plankPivot.add(spiderGroup);
+
+        // Phantom Sky Bus (Jump-scare flyby in Nightmare mode)
+        const phantomBus = new THREE.Mesh(
+            new THREE.BoxGeometry(3.2, 3.4, 13),
+            new THREE.MeshStandardMaterial({ color: 0x450a0a, emissive: 0x7f1d1d, emissiveIntensity: 0.6 })
+        );
+        phantomBus.visible = false;
+        scene.add(phantomBus);
+
+        // =========================================================================
+        // 9. PARTICLE EFFECTS (Jetpack Exhaust, Water Spray, Sky Brush Ribbons)
+        // =========================================================================
+        const particles = [];
+        const particleGeo = new THREE.SphereGeometry(0.14, 6, 6);
+
+        function spawnParticle(pos, vel, colorHex, scale = 1.0, life = 0.7, persistent = false) {
+            const mat = new THREE.MeshBasicMaterial({
+                color: colorHex,
+                transparent: !persistent,
+                opacity: persistent ? 1.0 : 0.85
+            });
+            const mesh = new THREE.Mesh(particleGeo, mat);
+            mesh.position.copy(pos);
+            mesh.scale.setScalar(scale);
+            scene.add(mesh);
+            particles.push({ mesh, vel, life, maxLife: life, persistent });
+        }
+
+        // =========================================================================
+        // 10. ELEVATOR, KEYPAD & MODE LOGIC
+        // =========================================================================
+        const hudFloor = document.getElementById('hud-floor');
+        const hudMeters = document.getElementById('hud-meters');
+        const hudPrompt = document.getElementById('hud-prompt');
+        const toastBanner = document.getElementById('toast-banner');
+        let toastTimeout = null;
+
+        let vrMsg = null;
+        function showToast(msg) {
+            if (vrMsg) vrMsg.show(msg, 3.2);
+            toastBanner.textContent = msg;
+            toastBanner.style.opacity = '1';
+            clearTimeout(toastTimeout);
+            toastTimeout = setTimeout(() => {
+                toastBanner.style.opacity = '0';
+            }, 3200);
+        }
+
+        function setNightmareMode(enabled) {
+            state.nightmare = enabled;
+            sound.setMusicMood(enabled);
+            const bloodOverlay = document.getElementById('blood-overlay');
+            facadeMat.map = enabled ? nightWinTex : dayWinTex; facadeMat.needsUpdate = true;
+            skyMat.map = enabled ? skyTexNight : skyTexDay; skyMat.needsUpdate = true;
+            scene.environment = enabled ? envNight : envDay;
+            scene.fog.color.copy(SRGB(enabled ? 0x3b070c : 0xd3e5f2));
+            scene.fog.density = enabled ? 0.0032 : 0.0009;
+            sunLight.color.copy(SRGB(enabled ? 0xdc2626 : 0xfff1dc));
+            sunLight.intensity = enabled ? 1.0 : 2.3;
+            hemiLight.color.copy(SRGB(enabled ? 0x991b1b : 0xcfe6ff));
+            elevLight.color.copy(SRGB(enabled ? 0xff2222 : 0xfff7ed));
+            bloodOverlay.style.opacity = enabled ? '0.65' : '0';
+            sound.setHorrorDrone(enabled);
+            spiderGroup.visible = enabled;
+            state.spiderActive = enabled;
+            if (enabled) {
+                spiderGroup.position.set(0, 0.08 + PLANK_RAISE, state.plankLength - 0.3);
+                state.jumpScareTriggered = false;
+                showToast('⚠️ MODE CAUCHEMAR 666 ACTIVÉ...');
+            } else {
+                phantomBus.visible = false;
+            }
+        }
+
+        function handleKeypadPress(key) {
+            sound.playButtonBeep(key === '6' ? 440 : 780);
+            if (key === 'CLR') {
+                state.keypadCode = '';
+                updateElevatorDisplay('---', '#94a3b8');
+                return;
+            }
+            if (key === 'GO') {
+                if (state.keypadCode === '666') {
+                    setNightmareMode(true);
+                    startElevatorRide('PLANK', FLOOR_80_HEIGHT);
+                } else {
+                    showToast('Code : ' + (state.keypadCode || 'VIDE') + ' — Essayez 666 !');
+                }
+                state.keypadCode = '';
+                return;
+            }
+            if (state.keypadCode.length < 3) {
+                state.keypadCode += key;
+                updateElevatorDisplay(state.keypadCode, state.keypadCode === '666' ? '#ef4444' : '#38bdf8');
+                if (state.keypadCode === '666') {
+                    setTimeout(() => {
+                        setNightmareMode(true);
+                        startElevatorRide('PLANK', FLOOR_80_HEIGHT);
+                        state.keypadCode = '';
+                    }, 350);
+                }
+            }
+        }
+
+        function startElevatorRide(targetMode, targetHeight) {
+            sound.init();
+            sound.playButtonBeep(960);
+
+            // Gently pull player inside the elevator if they reached in from the doorway
+            if (Math.abs(playerRig.position.x) > 0.9 || Math.abs(playerRig.position.z) > 1.0) {
+                playerRig.position.set(0, state.elevatorY, 0);
+            }
+
+            state.targetMode = targetMode;
+            state.targetY = targetHeight;
+            state.mode = 'ELEVATOR_MOVING';
+            state.doorsTargetOpen = false;
+            sound.playDoorSlide();
+            sound.setElevatorHum(true, 0);
+            hudPrompt.textContent = 'Fermeture des portes... Montée vers l’étage 80';
+        }
+
+        function resetToLobby() {
+            setNightmareMode(false);
+            state.splat = false; state.bend = 0; state.bendVel = 0;
+            state.mode = 'LOBBY';
+            state.targetMode = 'LOBBY';
+            state.elevatorY = 0;
+            state.targetY = 0;
+            state.doorOpenAmount = 1.0;
+            state.doorsTargetOpen = true;
+            state.velocity.set(0, 0, 0);
+            elevatorGroup.position.y = 0;
+            playerRig.position.set(0, 0, 3.2);
+            updateElevatorDisplay('01', '#38bdf8');
+            sound.setElevatorHum(false);
+            sound.setThruster(false);
+            sound.setWind(0, 0);
+            document.getElementById('wind-overlay').style.opacity = '0';
+            hudFloor.textContent = 'HALL';
+            hudMeters.textContent = '0m';
+            hudPrompt.textContent = 'Entrez dans l’ascenseur et choisissez PLANCHE, ACADÉMIE DES HÉROS ou 666';
+            showToast('Retour au hall du rez-de-chaussée');
+        }
+
+        // =========================================================================
+        // 11. INPUT HANDLING (Desktop PointerLock, Keyboard, Raycast & Mobile Touch)
+        // =========================================================================
+        const keysDown = {};
+        let yaw = 0;
+        let pitch = 0;
+        let isPointerLocked = false;
+        let touchMoveVec = { x: 0, y: 0 };
+        let touchLookId = null;
+        let lastTouchX = 0, lastTouchY = 0;
+
+        window.addEventListener('keydown', (e) => {
+            keysDown[e.code] = true;
+            if (e.code === 'KeyE') triggerCenterInteraction();
+            if (e.code === 'KeyR') resetToLobby();
+        });
+        window.addEventListener('keyup', (e) => {
+            keysDown[e.code] = false;
+        });
+
+        // Pointer Lock & Mouse Look
+        renderer.domElement.addEventListener('click', () => {
+            if (!state.started) return;
+            sound.init();
+            if (!renderer.xr.isPresenting && document.pointerLockElement !== renderer.domElement && !isTouchDevice()) {
+                renderer.domElement.requestPointerLock?.();
+            }
+            if (performance.now() - lastTouchTap > 700) triggerCenterInteraction();
+        });
+
+        document.addEventListener('pointerlockchange', () => {
+            isPointerLocked = document.pointerLockElement === renderer.domElement;
+            document.getElementById('crosshair').classList.toggle('hidden', !isPointerLocked);
+        });
+
+        document.addEventListener('mousemove', (e) => {
+            if (!isPointerLocked || renderer.xr.isPresenting) return;
+            yaw -= e.movementX * 0.0022;
+            pitch -= e.movementY * 0.0022;
+            pitch = Math.max(-Math.PI / 2 + 0.05, Math.min(Math.PI / 2 - 0.05, pitch));
+        });
+
+        // Mouse Down/Up for Hero Academy Thrusters & Sky Brush
+        window.addEventListener('mousedown', (e) => {
+            if (!state.started) return;
+            if (e.button === 0) state.thrustLeft = true;
+            if (e.button === 2) state.thrustRight = true;
+        });
+        window.addEventListener('mouseup', (e) => {
+            if (e.button === 0) state.thrustLeft = false;
+            if (e.button === 2) state.thrustRight = false;
+        });
+        window.addEventListener('contextmenu', e => e.preventDefault());
+
+        // Center-screen Raycaster for Desktop/Mobile Button Interaction
+        const raycaster = new THREE.Raycaster();
+        let hoveredButton = null;
+
+        function updateButtonHover() {
+            if (renderer.xr.isPresenting) return;
+            raycaster.setFromCamera(new THREE.Vector2(0, 0), camera);
+            const hits = raycaster.intersectObjects(interactiveButtons, false);
+            const crosshair = document.getElementById('crosshair');
+            if (hits.length > 0 && hits[0].distance < 3.2) {
+                hoveredButton = hits[0].object;
+                crosshair.classList.add('hovering');
+            } else {
+                hoveredButton = null;
+                crosshair.classList.remove('hovering');
+            }
+        }
+
+        function triggerCenterInteraction() {
+            if (hoveredButton && hoveredButton.userData.onPress) {
+                // Physical press animation
+                const btn = hoveredButton;
+                pressNudge(btn);
+                setTimeout(() => { btn.position.copy(btn.userData.basePos); }, 140);
+                btn.userData.onPress();
+            }
+        }
+
+        let lastTouchTap = 0;
+        function pressButton(btn) {
+            pressNudge(btn);
+            const bp = btn.userData.basePos;
+            setTimeout(() => { btn.position.copy(bp); }, 140);
+            if (btn.userData.onPress) btn.userData.onPress();
+        }
+        function pressButtonAt(cx, cy) {
+            sound.init();
+            raycaster.setFromCamera(new THREE.Vector2(cx / window.innerWidth * 2 - 1, -(cy / window.innerHeight) * 2 + 1), camera);
+            const hits = raycaster.intersectObjects(interactiveButtons, false);
+            if (hits.length > 0 && hits[0].distance < 4.5) pressButton(hits[0].object);
+        }
+
+        // Mobile Touch Joystick & Look
+        function isTouchDevice() {
+            return ('ontouchstart' in window) || navigator.maxTouchPoints > 0;
+        }
+
+        if (isTouchDevice()) {
+            document.getElementById('mobile-controls').classList.remove('hidden');
+            const moveZone = document.getElementById('touch-zone-move');
+            const stick = document.getElementById('touch-stick');
+
+            moveZone.addEventListener('touchstart', (e) => {
+                e.preventDefault();
+                sound.init();
+            }, { passive: false });
+
+            moveZone.addEventListener('touchmove', (e) => {
+                e.preventDefault();
+                const rect = moveZone.getBoundingClientRect();
+                const t = e.touches[0];
+                const dx = (t.clientX - (rect.left + rect.width / 2)) / (rect.width / 2);
+                const dy = (t.clientY - (rect.top + rect.height / 2)) / (rect.height / 2);
+                const len = Math.min(1, Math.hypot(dx, dy));
+                const ang = Math.atan2(dy, dx);
+                touchMoveVec.x = Math.cos(ang) * len;
+                touchMoveVec.y = Math.sin(ang) * len;
+                stick.style.transform = `translate(${touchMoveVec.x * 26}px, ${touchMoveVec.y * 26}px)`;
+            }, { passive: false });
+
+            moveZone.addEventListener('touchend', () => {
+                touchMoveVec = { x: 0, y: 0 };
+                stick.style.transform = 'translate(0px, 0px)';
+            });
+
+            renderer.domElement.addEventListener('touchstart', (e) => {
+                sound.init();
+                const t = e.changedTouches[0];
+                touchLookId = t.identifier;
+                lastTouchX = t.clientX;
+                lastTouchY = t.clientY;
+            });
+
+            renderer.domElement.addEventListener('touchmove', (e) => {
+                for (let t of e.changedTouches) {
+                    if (t.identifier === touchLookId) {
+                        yaw -= (t.clientX - lastTouchX) * 0.005;
+                        pitch -= (t.clientY - lastTouchY) * 0.005;
+                        pitch = Math.max(-Math.PI / 2 + 0.05, Math.min(Math.PI / 2 - 0.05, pitch));
+                        lastTouchX = t.clientX;
+                        lastTouchY = t.clientY;
+                    }
+                }
+            });
+
+            let tapStart = null;
+            renderer.domElement.addEventListener('touchstart', (e) => {
+                const t = e.changedTouches[0];
+                tapStart = { x: t.clientX, y: t.clientY, t: performance.now() };
+            }, { passive: true });
+            renderer.domElement.addEventListener('touchend', (e) => {
+                if (!state.started || !tapStart) return;
+                const t = e.changedTouches[0];
+                if (Math.hypot(t.clientX - tapStart.x, t.clientY - tapStart.y) < 14 && performance.now() - tapStart.t < 500) {
+                    lastTouchTap = performance.now();
+                    pressButtonAt(t.clientX, t.clientY);
+                }
+                tapStart = null;
+            });
+
+            document.getElementById('btn-mobile-action').addEventListener('touchstart', (e) => {
+                e.preventDefault();
+                triggerCenterInteraction();
+            });
+            const flyBtn = document.getElementById('btn-mobile-fly');
+            flyBtn.addEventListener('touchstart', (e) => { e.preventDefault(); state.thrustLeft = state.thrustRight = true; });
+            flyBtn.addEventListener('touchend', () => { state.thrustLeft = state.thrustRight = false; });
+        }
+
+        // =========================================================================
+        // 12. WEBXR CONTROLLERS (Hand Thrusters, Sky Brush & Laser Pointer)
+        // =========================================================================
+        const controllers = [];
+        const handSpaces = [];
+        const _bodyPos = new THREE.Vector3(), _bodyQ = new THREE.Quaternion(), _bodyOff = new THREE.Vector3();
+        let _noSupportT = 0;
+        const _prevBody = new THREE.Vector3(); let _prevBodyInit = false;
+        const _lisF = new THREE.Vector3(), _lisU = new THREE.Vector3(), _lisQ = new THREE.Quaternion();
+        const _spW = new THREE.Vector3();
+        let lastSpiderTouch = -10;
+
+        // Message flottant dans le casque (les textes HTML ne sont pas visibles en VR)
+        vrMsg = (() => {
+            const c = document.createElement('canvas'); c.width = 1024; c.height = 256;
+            const ctx = c.getContext('2d'); const tex = new THREE.CanvasTexture(c);
+            const mesh = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.225),
+                new THREE.MeshBasicMaterial({ map: tex, transparent: true, opacity: 0, depthTest: false, depthWrite: false, fog: false, toneMapped: false }));
+            mesh.position.set(0, -0.34, -1.1); mesh.renderOrder = 999; mesh.visible = false; mesh.frustumCulled = false;
+            camera.add(mesh);
+            let t = 0;
+            return {
+                show(text, secs) {
+                    ctx.clearRect(0, 0, 1024, 256);
+                    ctx.fillStyle = 'rgba(8,12,22,0.72)';
+                    ctx.beginPath(); ctx.roundRect ? ctx.roundRect(8, 8, 1008, 240, 36) : ctx.rect(8, 8, 1008, 240); ctx.fill();
+                    let fs = 44, lines;
+                    for (;;) {
+                        ctx.font = '600 ' + fs + 'px Inter, sans-serif';
+                        lines = []; let cur = '';
+                        text.split(' ').forEach(w => {
+                            const test = cur ? cur + ' ' + w : w;
+                            if (ctx.measureText(test).width > 930 && cur) { lines.push(cur); cur = w; } else cur = test;
+                        });
+                        lines.push(cur);
+                        if (lines.length * fs * 1.2 <= 220 || fs <= 22) break;
+                        fs -= 3;
+                    }
+                    ctx.fillStyle = '#ffffff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+                    const lh = fs * 1.2, y0 = 128 - (lines.length - 1) * lh / 2;
+                    lines.forEach((l, k) => ctx.fillText(l, 512, y0 + k * lh));
+                    tex.needsUpdate = true;
+                    t = secs;
+                },
+                update(dt) {
+                    if (t > 0) t -= dt;
+                    mesh.visible = t > 0 && renderer.xr.isPresenting;
+                    mesh.material.opacity = Math.max(0, Math.min(1, t / 0.6));
+                }
+            };
+        })();
+        new MutationObserver(() => {
+            const t = hudPrompt.textContent.trim();
+            if (t) vrMsg.show(t, 6);
+        }).observe(hudPrompt, { childList: true, characterData: true, subtree: true });
+
+        // Vibrations des manettes
+        function haptic(strength, ms, only) {
+            if (!renderer.xr.isPresenting) return;
+            const sess = renderer.xr.getSession();
+            if (!sess) return;
+            let k = 0;
+            for (const src of sess.inputSources) {
+                const i = k++;
+                if (only !== undefined && only !== i) continue;
+                const gp = src.gamepad;
+                if (!gp) continue;
+                try {
+                    const act = gp.hapticActuators && gp.hapticActuators[0];
+                    if (act && act.pulse) act.pulse(strength, ms);
+                    else if (gp.vibrationActuator && gp.vibrationActuator.playEffect) gp.vibrationActuator.playEffect('dual-rumble', { duration: ms, strongMagnitude: strength, weakMagnitude: strength });
+                } catch (e) { /* pas de vibration disponible */ }
+            }
+        }
+        sound.onBeat = () => { haptic(0.22, 70); setTimeout(() => haptic(0.14, 60), 160); };
+        sound.onCreak = () => haptic(0.18, 110);
+        sound.onImpact = () => haptic(1, 260);
+        sound.onScare = () => haptic(1, 450);
+
+        // Mains blanches semi-transparentes
+        const handMat = new THREE.MeshStandardMaterial({
+            color: 0xffffff, emissive: 0xffffff, emissiveIntensity: 0.35,
+            transparent: true, opacity: 0.45, depthWrite: false, roughness: 0.6, side: THREE.DoubleSide
+        });
+        const _jointGeo = new THREE.SphereGeometry(1, 8, 6);
+        function buildHandModel() {
+            const g = new THREE.Group();
+            const palm = new THREE.Mesh(new THREE.BoxGeometry(0.085, 0.028, 0.10), handMat);
+            g.add(palm);
+            const wrist = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.032, 0.09, 12), handMat);
+            wrist.rotation.x = Math.PI / 2;
+            wrist.position.set(0, 0, 0.09);
+            g.add(wrist);
+            const lens = [0.070, 0.080, 0.075, 0.060], curl = 0.35;
+            for (let f = 0; f < 4; f++) {
+                const L = lens[f];
+                const fing = new THREE.Mesh(new THREE.CylinderGeometry(0.0095, 0.0085, L, 8), handMat);
+                fing.rotation.x = Math.PI / 2 - curl;
+                fing.position.set(-0.03 + f * 0.02, -0.005 - Math.sin(curl) * L / 2, -0.05 - Math.cos(curl) * L / 2);
+                g.add(fing);
+            }
+            const thumbG = new THREE.Group();
+            const thumb = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.0095, 0.058, 8), handMat);
+            thumb.rotation.x = Math.PI / 2;
+            thumb.position.z = -0.03;
+            thumbG.add(thumb);
+            thumbG.position.set(0.035, 0.022, -0.02);
+            g.add(thumbG);
+            g.position.set(0, -0.015, 0.08);
+            g.userData.setHandedness = (hd) => {
+                const side = hd === 'right' ? -1 : 1;
+                thumbG.position.x = 0.035 * side;
+                thumbG.rotation.y = -side * 0.35;
+            };
+            return g;
+        }
+
+        // Suivi des mains (si activé sur le casque) : petites sphères sur chaque articulation
+        function updateHands() {
+            const flying = state.mode === 'HERO' || state.mode === 'SKYBRUSH';
+            controllers.forEach((ctrl, i) => {
+                const hs = handSpaces[i];
+                let tracked = false;
+                if (hs && hs.joints) {
+                    for (const n in hs.joints) {
+                        const j = hs.joints[n];
+                        if (!j.userData.hm) { const m = new THREE.Mesh(_jointGeo, handMat); j.userData.hm = m; j.add(m); }
+                        j.userData.hm.scale.setScalar((j.jointRadius || 0.008) * 1.2);
+                    }
+                    const w = hs.joints.wrist;
+                    tracked = !!(w && w.visible);
+                }
+                ctrl.userData.handModel.visible = !tracked;
+                ctrl.userData.gauntlet.visible = flying && !tracked;
+            });
+        }
+        for (let i = 0; i < 2; i++) {
+            const ctrl = renderer.xr.getController(i);
+            // Rocket gauntlet visual on each VR hand
+            const gauntlet = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.035, 0.045, 0.18, 12),
+                new THREE.MeshStandardMaterial({ color: 0xf59e0b, metalness: 0.7, roughness: 0.25 })
+            );
+            gauntlet.rotation.x = Math.PI / 2;
+            ctrl.add(gauntlet);
+            const handModel = buildHandModel();
+            ctrl.add(handModel);
+            ctrl.addEventListener('connected', (e) => { if (e.data) handModel.userData.setHandedness(e.data.handedness); });
+
+            // Laser ray for pressing elevator buttons in VR
+            const rayLine = new THREE.Line(
+                new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, 0, -2.5)]),
+                new THREE.LineBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.65 })
+            );
+            ctrl.add(rayLine);
+
+            ctrl.userData = { index: i, pressing: false, gauntlet, handModel };
+            ctrl.addEventListener('selectstart', () => {
+                ctrl.userData.pressing = true;
+                if (i === 0) state.thrustLeft = true;
+                else state.thrustRight = true;
+
+                // Check VR Raycast against elevator buttons
+                const tempMat = new THREE.Matrix4().extractRotation(ctrl.matrixWorld);
+                const dir = new THREE.Vector3(0, 0, -1).applyMatrix4(tempMat);
+                const origin = new THREE.Vector3().setFromMatrixPosition(ctrl.matrixWorld);
+                raycaster.set(origin, dir);
+                const hits = raycaster.intersectObjects(interactiveButtons, false);
+                if (hits.length > 0 && hits[0].distance < 2.8 && hits[0].object.userData.onPress) {
+                    hits[0].object.userData.onPress();
+                }
+            });
+            ctrl.addEventListener('selectend', () => {
+                ctrl.userData.pressing = false;
+                if (i === 0) state.thrustLeft = false;
+                else state.thrustRight = false;
+            });
+
+            playerRig.add(ctrl);
+            controllers.push(ctrl);
+            const handSpace = renderer.xr.getHand(i);
+            playerRig.add(handSpace);
+            handSpaces.push(handSpace);
+        }
+
+        // =========================================================================
+        // 13. UI EVENT BINDINGS (Start Screen, WebXR Entry, Plank Calibration)
+        // =========================================================================
+        function beginExperience() {
+            sound.init();
+            state.started = true;
+            document.getElementById('start-screen').classList.add('hidden');
+            document.getElementById('hud').classList.remove('hidden');
+            if (!isTouchDevice() && !renderer.xr.isPresenting) {
+                renderer.domElement.requestPointerLock?.();
+            }
+        }
+
+        document.getElementById('btn-play-desktop').addEventListener('click', beginExperience);
+
+        async function enterWebXR() {
+            sound.init();
+            if (!navigator.xr) {
+                showToast('WebXR non pris en charge par ce navigateur — passage en mode 3D');
+                beginExperience();
+                return;
+            }
+            try {
+                const supported = await navigator.xr.isSessionSupported('immersive-vr');
+                if (!supported) {
+                    showToast('Aucun casque VR détecté — lancement en mode 3D sur écran');
+                    beginExperience();
+                    return;
+                }
+                const session = await navigator.xr.requestSession('immersive-vr', {
+                    optionalFeatures: ['local-floor', 'bounded-floor', 'hand-tracking']
+                });
+                renderer.xr.setSession(session);
+                beginExperience();
+                // Align player rig inside the elevator for room-scale walking onto the plank
+                playerRig.position.set(0, state.elevatorY, 0);
+            } catch (err) {
+                console.warn('WebXR entry error:', err);
+                showToast('Impossible de démarrer la session VR — poursuite en 3D');
+                beginExperience();
+            }
+        }
+
+        document.getElementById('btn-enter-vr').addEventListener('click', enterWebXR);
+        document.getElementById('btn-hud-vr').addEventListener('click', enterWebXR);
+        document.getElementById('btn-reset-lobby').addEventListener('click', resetToLobby);
+
+        // Check WebXR availability on load
+        if (navigator.xr) {
+            navigator.xr.isSessionSupported('immersive-vr').then(ok => {
+                document.getElementById('vr-status-note').textContent = ok
+                    ? '✓ Casque WebXR prêt — suivi du sol à l’échelle de la pièce activé !'
+                    : 'Astuce : connectez un casque Meta Quest / PCVR pour marcher sur la planche à l’échelle réelle.';
+            });
+        }
+
+        // Calibration Sliders
+        const calPanel = document.getElementById('calibration-panel');
+        document.getElementById('btn-toggle-cal').addEventListener('click', () => {
+            calPanel.classList.toggle('hidden');
+        });
+        document.getElementById('btn-close-cal').addEventListener('click', () => {
+            calPanel.classList.add('hidden');
+        });
+
+        document.getElementById('slider-length').addEventListener('input', (e) => {
+            state.plankLength = parseFloat(e.target.value);
+            document.getElementById('val-length').textContent = state.plankLength.toFixed(2) + 'm';
+            rebuildPlankGeometry();
+            refreshPlankMenu();
+        });
+        document.getElementById('slider-width').addEventListener('input', (e) => {
+            state.plankWidth = parseFloat(e.target.value);
+            document.getElementById('val-width').textContent = state.plankWidth.toFixed(2) + 'm';
+            rebuildPlankGeometry();
+            refreshPlankMenu();
+        });
+        document.getElementById('slider-rot').addEventListener('input', (e) => {
+            state.plankRotDeg = parseInt(e.target.value, 10);
+            document.getElementById('val-rot').textContent = state.plankRotDeg + '°';
+            rebuildPlankGeometry();
+        });
+        document.getElementById('select-prop').addEventListener('change', (e) => {
+            state.propType = e.target.value;
+            rebuildPlankGeometry();
+            refreshPlankMenu();
+        });
+
+        // =========================================================================
+        // 14. PHYSICS, VERTIGO & SIMULATION UPDATE LOOP
+        // =========================================================================
+        function isPointOverSupport(wx, wy, wz) {
+            // 1. Ground plaza / city street
+            if (wy <= 0.25) return true;
+
+            // 2. Inside the elevator floor (when elevator is at this height)
+            if (Math.abs(wy - state.elevatorY) < 0.35) {
+                if (Math.abs(wx) <= elevWidth / 2 + 0.08 && Math.abs(wz) <= elevDepth / 2 + 0.08) {
+                    return true;
+                }
+            }
+
+            // 3. On the 80th-floor doorway threshold or wooden plank
+            if (Math.abs(wy - FLOOR_80_HEIGHT) < 0.35) {
+                // Transform world (wx, wz) into plankPivot local space
+                const dx = wx - plankPivot.position.x;
+                const dz = wz - plankPivot.position.z;
+                const ang = -plankPivot.rotation.y;
+                const lx = dx * Math.cos(ang) - dz * Math.sin(ang);
+                const lz = dx * Math.sin(ang) + dz * Math.cos(ang);
+
+                // Threshold sill
+                if (lz >= -0.35 && lz <= 0.12 && Math.abs(lx) <= 1.2) return true;
+
+                // Wooden plank surface
+                const halfW = (state.plankWidth / 2) + 0.10;
+                if (lz >= 0 && lz <= state.plankLength && Math.abs(lx) <= halfW) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        const _aim = new THREE.Vector3(), _mv = new THREE.Vector3(), _h = { x: 0, z: 0 }, _pl = { x: 0, z: 0 };
+        const HR = 0.25; // player body radius
+
+        function mod48(v) { return ((v + P / 2) % P + P) % P - P / 2; }
+        function plankDeflect(xi) { return state.bend * (3 * xi * xi - xi * xi * xi) / 2; }
+        function plankLocal(wx, wz) {
+            const dx = wx - plankPivot.position.x, dz = wz - plankPivot.position.z;
+            const ang = -plankPivot.rotation.y, c = Math.cos(ang), s = Math.sin(ang);
+            _pl.x = dx * c - dz * s; _pl.z = dx * s + dz * c;
+            return _pl;
+        }
+
+        // Highest walkable surface under (hx,hz) that is not more than 40cm above the feet
+        function supportHeight(hx, hz, y) {
+            const lim = y + 0.4; let best = -1e9;
+            const cand = (h) => { if (h <= lim && h > best) best = h; };
+            if (Math.max(Math.abs(hx), Math.abs(hz)) > 336) cand(terrainH(hx, hz)); else cand(Math.abs(mod48(hx)) <= SLAB / 2 && Math.abs(mod48(hz)) <= SLAB / 2 ? 0 : -0.15); // terrain, sidewalk or road
+            for (let i = 0; i < tiers.length; i++) { const t = tiers[i]; if (hx > t.x0 && hx < t.x1 && hz > t.z0 && hz < t.z1) cand(t.y1); } // rooftops
+            if (Math.abs(hx) < 1.2 && Math.abs(hz) < 1.25) cand(state.elevatorY + 0.01); // elevator floor
+            const p = plankLocal(hx, hz);
+            if (Math.abs(p.x) <= 1.2 && p.z >= -0.35 && p.z <= 0.12) cand(FLOOR_80_HEIGHT); // doorway sill
+            if (p.z >= 0 && p.z <= state.plankLength && Math.abs(p.x) <= state.plankWidth / 2 + 0.10) cand(FLOOR_80_HEIGHT + PLANK_RAISE - plankDeflect(p.z / state.plankLength));
+            return best;
+        }
+
+        function pushBox(h, x0, x1, z0, z1) {
+            const ex0 = x0 - HR, ex1 = x1 + HR, ez0 = z0 - HR, ez1 = z1 + HR;
+            if (h.x > ex0 && h.x < ex1 && h.z > ez0 && h.z < ez1) {
+                const dl = h.x - ex0, dr = ex1 - h.x, df = h.z - ez0, db = ez1 - h.z, m = Math.min(dl, dr, df, db);
+                if (m === dl) h.x = ex0; else if (m === dr) h.x = ex1; else if (m === df) h.z = ez0; else h.z = ez1;
+            }
+        }
+
+        // Solid walls: lobby, elevator shell, doors, tower and every building
+        function collideHead(h, ry) {
+            const top = ry + 1.7;
+            if (ry < 5) { pushBox(h, 1.2, 5.2, -1.6, 1.6); pushBox(h, -5.2, -1.2, -1.6, 1.6); }
+            if (ry > state.elevatorY - 0.6 && ry < state.elevatorY + 2.9) {
+                pushBox(h, -1.3, -1.2, -1.3, 1.3); pushBox(h, 1.2, 1.3, -1.3, 1.3); pushBox(h, -1.3, 1.3, -1.3, -1.2);
+                if (state.doorOpenAmount < 0.7) pushBox(h, -1.2, 1.2, 1.2, 1.3);
+            }
+            for (let i = 0; i < tiers.length; i++) { const t = tiers[i]; if (ry < t.y1 - 0.1 && top > t.y0) pushBox(h, t.x0, t.x1, t.z0, t.z1); }
+        }
+
+        // Plank flex: damped spring driven by where the player stands (follows the feet)
+        let _lastBend = 0;
+        function updatePlank(dt, hx, hz, ry) {
+            let target = 0;
+            if (state.onGround && Math.abs(ry - FLOOR_80_HEIGHT) < 0.5) {
+                const p = plankLocal(hx, hz);
+                if (p.z > 0 && p.z <= state.plankLength && Math.abs(p.x) <= state.plankWidth / 2 + 0.10) {
+                    const xi = p.z / state.plankLength;
+                    target = 0.06 * Math.min(1, state.plankLength) * xi * xi;
+                }
+            }
+            state.bendVel += (-140 * (state.bend - target) - 3.0 * state.bendVel) * dt;
+            state.bend += state.bendVel * dt;
+            if (Math.abs(state.bend - _lastBend) > 2e-5) {
+                const pos = plankGeo.attributes.position;
+                for (let i = 0; i < pos.count; i++) { const xi = pos.getZ(i) + 0.5; pos.setY(i, plankBaseY[i] - state.bend * (3 * xi * xi - xi * xi * xi) / 2); }
+                pos.needsUpdate = true;
+                propGroup.position.y = PLANK_RAISE - plankDeflect(Math.max(0, 1 - 0.25 / state.plankLength));
+                _lastBend = state.bend;
+            }
+        }
+
+        const clock = new THREE.Clock();
+        let lastDisplayedFloor = 1;
+
+        function animate() {
+            const dt = Math.min(clock.getDelta(), 0.05);
+            const elapsed = clock.getElapsedTime();
+
+            // Animate ambient city elements (clouds, traffic, helicopter, rooftop fires)
+            clouds.forEach(c => {
+                c.position.x += 2.2 * dt;
+                if (c.position.x > 300) c.position.x = -300;
+            });
+            cars.forEach(car => {
+                const u = car.userData;
+                if (u.alongX) {
+                    car.position.x += u.speed * dt;
+                    if (car.position.x > 290) car.position.x = -290; else if (car.position.x < -290) car.position.x = 290;
+                } else {
+                    car.position.z += u.speed * dt;
+                    if (car.position.z > 290) car.position.z = -290; else if (car.position.z < -290) car.position.z = 290;
+                }
+            });
+            heliRotor.rotation.y += 28 * dt;
+            heliGroup.position.set(
+                Math.cos(elapsed * 0.18) * 95,
+                FLOOR_80_HEIGHT + 18 + Math.sin(elapsed * 0.7) * 2.5,
+                Math.sin(elapsed * 0.18) * 95 + 25
+            );
+            heliGroup.rotation.y = -elapsed * 0.18;
+
+            rooftopFires.forEach(f => {
+                if (f.userData.active) {
+                    f.scale.y = 0.88 + Math.sin(elapsed * 16 + f.position.x) * 0.18;
+                    f.scale.x = f.scale.z = f.userData.health;
+                }
+            });
+
+            // Animate Giant Spider on Plank in Nightmare Mode
+            if (state.spiderActive && spiderGroup.visible) {
+                spiderLegs.forEach(leg => {
+                    leg.pivot.rotation.y = Math.sin(elapsed * 18 + leg.phase) * 0.35;
+                });
+                // Slowly creep toward the player if they step onto the plank
+                if (spiderGroup.position.z > 0.3) {
+                    spiderGroup.position.z -= 0.45 * dt;
+                }
+            }
+
+            // Animate Elevator Sliding Doors
+            const targetDoor = state.doorsTargetOpen ? 1.0 : 0.0;
+            state.doorOpenAmount += (targetDoor - state.doorOpenAmount) * Math.min(1, dt * 3.5);
+            const slideOffset = state.doorOpenAmount * (elevWidth / 2 - 0.06);
+            doorLeft.position.x = -elevWidth / 4 - slideOffset;
+            doorRight.position.x = elevWidth / 4 + slideOffset;
+
+            // Update Desktop Camera Orientation
+            if (!renderer.xr.isPresenting) {
+                camera.rotation.order = 'YXZ';
+                camera.rotation.y = yaw;
+                camera.rotation.x = pitch;
+            }
+
+            // Get Player World Head/Feet Position (accounting for room-scale VR offset!)
+            const headWorldPos = new THREE.Vector3();
+            camera.getWorldPosition(headWorldPos);
+            camera.getWorldDirection(_lisF);
+            camera.getWorldQuaternion(_lisQ);
+            _lisU.set(0, 1, 0).applyQuaternion(_lisQ);
+            sound.updateListener(headWorldPos, _lisF, _lisU);
+            sound.setElevatorSpeaker(elevatorGroup.position.y);
+            sound.setMusicInside(Math.abs(headWorldPos.x) < 1.2 && Math.abs(headWorldPos.z) < 1.25 && Math.abs(headWorldPos.y - elevatorGroup.position.y - 1.4) < 1.8);
+            skyDome.position.set(headWorldPos.x, 0, headWorldPos.z);
+            // Position du « corps » = pivot du cou : ne bouge pas quand on tourne ou incline seulement la tête,
+            // mais bouge quand on avance, recule ou se penche pour de vrai.
+            const bodyWorldPos = _bodyPos.copy(headWorldPos);
+            if (renderer.xr.isPresenting) {
+                camera.getWorldQuaternion(_bodyQ);
+                bodyWorldPos.sub(_bodyOff.set(0, 0.10, -0.09).applyQuaternion(_bodyQ));
+            }
+            const feetWorldX = bodyWorldPos.x;
+            const feetWorldZ = bodyWorldPos.z;
+            const feetWorldY = playerRig.position.y;
+
+            // 1. ELEVATOR MOVEMENT STATE
+            if (state.mode === 'ELEVATOR_MOVING') {
+                const diff = state.targetY - state.elevatorY;
+                const dir = Math.sign(diff);
+                const speed = Math.min(Math.abs(diff) * 1.4 + 4.0, 26.0);
+                if (Math.abs(diff) > 0.15) {
+                    state.elevatorY += dir * speed * dt;
+                    elevatorGroup.position.y = state.elevatorY;
+                    playerRig.position.y = state.elevatorY;
+
+                    // Subtle elevator vibration
+                    elevatorGroup.position.x = (Math.random() - 0.5) * 0.012;
+                    sound.setElevatorHum(true, speed / 26);
+
+                    const currentFloor = Math.max(1, Math.round((state.elevatorY / FLOOR_80_HEIGHT) * 80));
+                    if (currentFloor !== lastDisplayedFloor) {
+                        lastDisplayedFloor = currentFloor;
+                        updateElevatorDisplay(
+                            state.nightmare ? '666' : String(currentFloor).padStart(2, '0'),
+                            state.nightmare ? '#ef4444' : '#38bdf8'
+                        );
+                    }
+                    hudFloor.textContent = 'ÉTAGE ' + currentFloor;
+                    hudMeters.textContent = Math.round(state.elevatorY) + 'm';
+                } else {
+                    // Arrived!
+                    state.elevatorY = state.targetY;
+                    elevatorGroup.position.set(0, state.elevatorY, 0);
+                    playerRig.position.y = state.elevatorY;
+                    state.mode = state.targetMode;
+                    state.doorsTargetOpen = true;
+                    sound.setElevatorHum(false);
+                    sound.playElevatorDing();
+                    sound.playDoorSlide();
+
+                    if (state.mode === 'PLANK') {
+                        hudFloor.textContent = state.nightmare ? 'ÉTAGE 666' : 'ÉTAGE 80';
+                        hudPrompt.textContent = 'Avancez sur la planche en bois... Ne regardez pas en bas !';
+                        showToast(state.nightmare ? 'Avancez sur la planche... si vous osez.' : 'Étage 80 : avancez prudemment sur la planche !');
+                    } else if (state.mode === 'HERO') {
+                        hudFloor.textContent = 'ACADÉMIE DES HÉROS';
+                        hudPrompt.textContent = 'Maintenez le clic gauche/droit (ou les gâchettes VR) pour voler avec les jetpacks-fusées et éteindre les incendies sur les toits !';
+                        showToast('Académie des héros : maintenez clic / gâchettes pour allumer les propulseurs !');
+                    } else if (state.mode === 'SKYBRUSH') {
+                        hudFloor.textContent = 'PINCEAU CÉLESTE';
+                        hudPrompt.textContent = 'Sautez du rebord et maintenez clic / gâchettes pour peindre des rubans néon dans le ciel !';
+                        showToast('Pinceau céleste : volez et peignez le ciel !');
+                    }
+                }
+            }
+
+            // 2. PLAYER LOCOMOTION & REAL PHYSICS (gravity, air drag, collisions, rooftops, plank flex)
+            if (state.started && state.mode !== 'ELEVATOR_MOVING') {
+                const xr = renderer.xr.isPresenting;
+                const rig = playerRig.position;
+                const ox = bodyWorldPos.x - rig.x, oz = bodyWorldPos.z - rig.z; // head offset inside the VR play area
+                const isFlyingMode = state.mode === 'HERO' || state.mode === 'SKYBRUSH';
+                const vel = state.velocity;
+                let moveF = 0, moveR = 0, yawNow = yaw;
+
+                if (!xr) {
+                    if (keysDown['KeyW'] || keysDown['ArrowUp']) moveF += 1;
+                    if (keysDown['KeyS'] || keysDown['ArrowDown']) moveF -= 1;
+                    if (keysDown['KeyD'] || keysDown['ArrowRight']) moveR += 1;
+                    if (keysDown['KeyA'] || keysDown['ArrowLeft']) moveR -= 1;
+                    moveF -= touchMoveVec.y;
+                    moveR += touchMoveVec.x;
+                } else {
+                    camera.getWorldDirection(_aim);
+                    yawNow = Math.atan2(-_aim.x, -_aim.z);
+                    const sess = renderer.xr.getSession();
+                    // Left thumbstick walks (disabled on the plank: there you walk for real)
+                    if (sess && state.mode !== 'PLANK') {
+                        for (const src of sess.inputSources) {
+                            if (src.handedness === 'left' && src.gamepad) {
+                                const ax = src.gamepad.axes;
+                                const sx = ax.length >= 4 ? ax[2] : ax[0], sy = ax.length >= 4 ? ax[3] : ax[1];
+                                if (Math.abs(sx) > 0.15) moveR += sx;
+                                if (Math.abs(sy) > 0.15) moveF -= sy;
+                            }
+                        }
+                    }
+                }
+                if (state.splat) { moveF = 0; moveR = 0; }
+
+                const isHighPlank = rig.y > 20 && bodyWorldPos.z > 1.25;
+                const walkSpeed = (isHighPlank ? 1.55 : 3.4) * (state.onGround ? 1 : 0.4);
+                if (moveF !== 0 || moveR !== 0) {
+                    _mv.set(-Math.sin(yawNow) * moveF + Math.cos(yawNow) * moveR, 0, -Math.cos(yawNow) * moveF - Math.sin(yawNow) * moveR);
+                    if (_mv.lengthSq() > 0.001) {
+                        _mv.normalize();
+                        rig.x += _mv.x * walkSpeed * dt;
+                        rig.z += _mv.z * walkSpeed * dt;
+                        if (isHighPlank && state.onGround && !xr) sound.playPlankCreak();
+                    }
+                }
+
+                // Jetpack / Rocket Thrusters (HERO or SKYBRUSH modes)
+                const thrusterActive = isFlyingMode && !state.splat && (state.thrustLeft || state.thrustRight || keysDown['Space']);
+                sound.setThruster(thrusterActive);
+
+                if (thrusterActive) {
+                    const aimDir = new THREE.Vector3();
+                    camera.getWorldDirection(aimDir);
+                    const thrustPower = (state.thrustLeft && state.thrustRight) ? 24.0 : 18.5;
+                    vel.addScaledVector(aimDir, thrustPower * dt);
+                    vel.y += 9.81 * 1.1 * dt; // jetpack lift
+                    vel.multiplyScalar(Math.exp(-0.8 * dt));
+                    state.onGround = false;
+
+                    const handOrigin = headWorldPos.clone().add(new THREE.Vector3(0, -0.25, 0)).addScaledVector(aimDir, 0.5);
+                    if (state.mode === 'HERO') {
+                        spawnParticle(handOrigin, aimDir.clone().multiplyScalar(26), 0x38bdf8, 1.1, 0.45, false);
+                        rooftopFires.forEach(fire => {
+                            if (fire.userData.active && fire.position.distanceTo(headWorldPos) < 28) {
+                                fire.userData.health -= 0.45 * dt;
+                                if (fire.userData.health <= 0.15) {
+                                    fire.userData.active = false;
+                                    fire.visible = false;
+                                    sound.playElevatorDing();
+                                    showToast('🔥 Incendie de toit éteint ! Académie des héros +100');
+                                }
+                            }
+                        });
+                    } else if (state.mode === 'SKYBRUSH') {
+                        const hueColor = new THREE.Color().setHSL((elapsed * 0.25) % 1, 0.9, 0.6);
+                        spawnParticle(handOrigin, new THREE.Vector3(0, 0, 0), hueColor.getHex(), 1.6, 18.0, true);
+                    }
+                }
+
+                // Gravity 9.81 m/s2 with quadratic air drag (terminal velocity ~55 m/s)
+                const gH = supportHeight(rig.x + ox, rig.z + oz, rig.y);
+                const _groundedNow = !thrusterActive && rig.y <= gH + 0.03 && vel.y <= 0.5;
+                if (_groundedNow) {
+                    _noSupportT = 0;
+                    rig.y = gH;
+                    vel.set(0, 0, 0);
+                    state.onGround = true;
+                    if (state.mode === 'FALLING') state.mode = state.targetMode;
+                } else if (!thrusterActive && !isFlyingMode && state.onGround && state.mode === 'PLANK' && rig.y > 20 && _noSupportT < 0.3) {
+                    _noSupportT += dt; // période de grâce : on ne tombe pas à cause d'un petit mouvement de tête
+                } else {
+                    state.onGround = false;
+                    vel.y -= 9.81 * dt;
+                    vel.multiplyScalar(1 / (1 + 0.00324 * vel.length() * dt));
+                    const prevY = rig.y;
+                    rig.addScaledVector(vel, dt);
+                    if (!isFlyingMode && vel.y < -3 && state.mode !== 'FALLING') {
+                        state.mode = 'FALLING';
+                        hudPrompt.textContent = 'AAAAAHHHH !! CHUTE LIBRE !';
+                    }
+                    const gH2 = supportHeight(rig.x + ox, rig.z + oz, prevY);
+                    if (vel.y <= 0 && rig.y <= gH2) { // landed on road, sidewalk, car shell or a rooftop
+                        const impact = -vel.y;
+                        rig.y = gH2;
+                        vel.set(0, 0, 0);
+                        state.onGround = true;
+                        if (state.mode === 'FALLING') state.mode = state.targetMode;
+                        if (impact > 13) {
+                            if (!state.splat) {
+                                state.splat = true;
+                                sound.playImpactThud();
+                                showToast('💥 SPLAT ! Retour au hall...');
+                                setTimeout(resetToLobby, 1200);
+                            }
+                        } else if (impact > 5) sound.playImpactThud();
+                    }
+                }
+
+                // Solid walls (works in room-scale VR too: the rig is pushed back so your head never enters a wall)
+                _h.x = rig.x + ox; _h.z = rig.z + oz;
+                collideHead(_h, rig.y);
+                rig.x = _h.x - ox; rig.z = _h.z - oz;
+                if (Math.max(Math.abs(rig.x + ox), Math.abs(rig.z + oz)) > 336) { const th = terrainH(rig.x + ox, rig.z + oz); if (rig.y < th) { rig.y = th; if (vel.y < 0) vel.y = 0; } } // mountains are solid
+            }
+
+            updateHands();
+
+            // Messages dans le casque
+            vrMsg.update(dt);
+
+            // Craquements de la planche quand on marche vraiment dessus en VR
+            if (renderer.xr.isPresenting && state.onGround && state.mode === 'PLANK' && playerRig.position.y > 20 && bodyWorldPos.z > 1.25 && _prevBodyInit && dt > 0) {
+                const sp = Math.hypot(bodyWorldPos.x - _prevBody.x, bodyWorldPos.z - _prevBody.z) / dt;
+                if (sp > 0.12 && sp < 3) sound.playPlankCreak();
+            }
+            _prevBody.copy(bodyWorldPos); _prevBodyInit = true;
+
+            // Contact de l'araignée (mode 666)
+            if (state.spiderActive && spiderGroup.visible) {
+                spiderGroup.getWorldPosition(_spW);
+                if (Math.hypot(_spW.x - bodyWorldPos.x, _spW.z - bodyWorldPos.z) < 0.6 && Math.abs(_spW.y - playerRig.position.y) < 1.5 && elapsed - lastSpiderTouch > 1.6) {
+                    lastSpiderTouch = elapsed;
+                    haptic(1, 350);
+                    sound.playImpactThud();
+                    showToast('🕷️ Elle vous frôle !');
+                }
+            }
+
+            // Vibration des propulseurs
+            if ((state.mode === 'HERO' || state.mode === 'SKYBRUSH') && renderer.xr.isPresenting) {
+                if (state.thrustLeft) haptic(0.12, 40, 0);
+                if (state.thrustRight) haptic(0.12, 40, 1);
+            }
+
+            // 3. VERTIGO, EXPOSURE, WIND & HEARTBEAT EFFECTS
+            const altitudeRatio = Math.min(1, Math.max(0, playerRig.position.y / FLOOR_80_HEIGHT));
+            const outsideExposure = Math.min(1, Math.max(0, (feetWorldZ - 1.1) / Math.max(1, state.plankLength)));
+            const fallSpeedRatio = Math.min(1, Math.abs(state.velocity.y) / 48);
+
+            // Plank flex physics (spring-damper driven by the player's position)
+            updatePlank(dt, bodyWorldPos.x, bodyWorldPos.z, playerRig.position.y);
+
+            // Nightmare Mode Jump-Scare Phantom Bus when reaching 70% of the plank
+            if (state.nightmare && !state.jumpScareTriggered && outsideExposure > 0.68 && feetWorldY > 200) {
+                state.jumpScareTriggered = true;
+                phantomBus.visible = true;
+                phantomBus.position.set(45, FLOOR_80_HEIGHT + 1.2, 1.25 + state.plankLength + 1.5);
+                sound.playJumpScare(phantomBus.position, headWorldPos);
+                showToast('👻 ATTENTION !!');
+            }
+            if (phantomBus.visible) {
+                phantomBus.position.x -= 52 * dt;
+                if (phantomBus.position.x < -80) phantomBus.visible = false;
+            }
+
+            // Update Wind Audio & Visual Wind Lines
+            const windIntensity = altitudeRatio * (0.25 + outsideExposure * 0.75);
+            sound.setWind(windIntensity, fallSpeedRatio);
+            document.getElementById('wind-overlay').style.opacity = String(Math.min(0.95, fallSpeedRatio * 1.1 + outsideExposure * 0.25));
+
+            // Heartbeat thump when standing on the plank or falling
+            if (altitudeRatio > 0.7 && (outsideExposure > 0.1 || state.mode === 'FALLING')) {
+                const bpm = 75 + outsideExposure * 65 + fallSpeedRatio * 45;
+                sound.triggerHeartbeat(bpm);
+            }
+
+            // Update HUD altitude readout
+            if (state.mode !== 'ELEVATOR_MOVING') {
+                hudMeters.textContent = Math.max(0, Math.round(playerRig.position.y)) + 'm';
+            }
+
+            // Update Particles
+            for (let i = particles.length - 1; i >= 0; i--) {
+                const p = particles[i];
+                p.life -= dt;
+                if (!p.persistent) {
+                    p.mesh.position.addScaledVector(p.vel, dt);
+                    p.mesh.material.opacity = Math.max(0, p.life / p.maxLife);
+                }
+                if (p.life <= 0) {
+                    scene.remove(p.mesh);
+                    p.mesh.material.dispose();
+                    particles.splice(i, 1);
+                }
+            }
+
+            updateButtonHover();
+            renderer.render(scene, camera);
+        }
+
+        // Responsive Resize Handler
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+        // Start animation loop via WebXR-compatible setAnimationLoop on window load
+        window.onload = function() {
+            renderer.setAnimationLoop(animate);
+        };
+    })();
+    </script>
+</body>
+</html>
