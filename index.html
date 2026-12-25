@@ -64,38 +64,20 @@
     <div id="blood-overlay"></div>
     <div id="crosshair" class="hidden"></div>
 
-    <!-- Landing / Mode Selection Overlay -->
-    <div id="start-screen" class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/85 backdrop-blur-md p-4">
-        <div class="max-w-xl w-full bg-slate-900/95 border border-slate-700/80 rounded-3xl p-6 sm:p-8 shadow-2xl text-center space-y-6">
-            <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-500/15 border border-amber-400/30 text-amber-300 text-xs font-semibold tracking-wider uppercase">
-                <span>80 étages de haut</span> • <span>WebXR & 3D sur écran</span>
-            </div>
-            <h1 class="font-display text-3xl sm:text-5xl font-extrabold tracking-tight bg-gradient-to-r from-amber-200 via-white to-sky-300 bg-clip-text text-transparent">
-                BULDING PLANCHE EXPÉRIENCE
-            </h1>
-            <p class="text-slate-300 text-sm sm:text-base leading-relaxed">
-                Montez dans l’ascenseur du hall, grimpez 80 étages au-dessus d’une métropole animée et avancez sur une étroite planche de bois suspendue au-dessus du vide.
-            </p>
-
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
-                <button id="btn-play-desktop" class="w-full py-4 px-5 rounded-2xl bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-400 hover:to-blue-500 active:scale-[0.98] transition font-bold text-white shadow-lg shadow-sky-500/25 flex items-center justify-center gap-2 cursor-pointer">
-                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z"/></svg>
-                    <span>JOUER (ORDI / MOBILE)</span>
-                </button>
-                <button id="btn-enter-vr" class="w-full py-4 px-5 rounded-2xl bg-gradient-to-r from-amber-500 to-orange-600 hover:from-amber-400 hover:to-orange-500 active:scale-[0.98] transition font-bold text-white shadow-lg shadow-amber-500/25 flex items-center justify-center gap-2 cursor-pointer">
-                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"/></svg>
-                    <span id="vr-btn-label">ENTRER EN VR (WebXR)</span>
-                </button>
-            </div>
-            <p id="vr-status-note" class="text-xs text-slate-400"></p>
-
-            <div class="bg-slate-800/70 rounded-2xl p-4 text-left text-xs text-slate-300 space-y-1.5 border border-slate-700/60">
-                <div class="font-semibold text-white uppercase tracking-wider mb-1">Contrôles & secrets</div>
-                <div>• <strong class="text-sky-300">Se déplacer :</strong> ZQSD / WASD / flèches (ou joystick tactile) • <strong class="text-sky-300">Regarder :</strong> souris / glisser</div>
-                <div>• <strong class="text-sky-300">Interagir :</strong> cliquez ou appuyez sur <kbd class="px-1.5 py-0.5 bg-slate-700 rounded">E</kbd> sur les boutons et le clavier de l’ascenseur</div>
-                <div>• <strong class="text-amber-300">Académie des héros / Pinceau céleste :</strong> maintenez <kbd class="px-1.5 py-0.5 bg-slate-700 rounded">Clic gauche/droit</kbd> ou <kbd class="px-1.5 py-0.5 bg-slate-700 rounded">Espace</kbd> pour voler et peindre !</div>
-                <div>• <strong class="text-rose-400">Clavier secret :</strong> tapez <span class="font-display font-bold text-rose-400">666</span> dans l’ascenseur pour le mode cauchemar...</div>
-            </div>
+    <!-- Écran d'accueil : fond noir, une phrase, un bouton VR -->
+    <div id="start-screen" style="position:fixed;inset:0;z-index:50;background:#000;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:56px;padding:24px;text-align:center;font-family:Inter,'Segoe UI',Arial,sans-serif;">
+        <p style="margin:0;color:#fff;font-size:clamp(28px,5vw,56px);font-weight:700;letter-spacing:.02em;">Prêt à sauter dans le vide ?</p>
+        <button id="btn-enter-vr" aria-label="Entrer en VR" style="width:clamp(150px,22vw,230px);height:clamp(150px,22vw,230px);border-radius:50%;border:4px solid #fbbf24;background:#0b0f1a;cursor:pointer;display:flex;align-items:center;justify-content:center;box-shadow:0 0 40px rgba(251,191,36,.35);">
+            <svg viewBox="0 0 64 64" width="62%" height="62%" fill="none" stroke="#fbbf24" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M8 22h48a4 4 0 0 1 4 4v18a4 4 0 0 1-4 4H42l-5-8h-10l-5 8H8a4 4 0 0 1-4-4V26a4 4 0 0 1 4-4z"/>
+                <circle cx="20" cy="35" r="3" fill="#fbbf24" stroke="none"/><circle cx="44" cy="35" r="3" fill="#fbbf24" stroke="none"/>
+            </svg>
+        </button>
+        <!-- éléments conservés pour le code du jeu (non affichés) -->
+        <div style="display:none">
+            <button id="btn-play-desktop"></button>
+            <span id="vr-btn-label"></span>
+            <p id="vr-status-note"></p>
         </div>
     </div>
 
@@ -2124,22 +2106,17 @@
                 return;
             }
             try {
-                const supported = await navigator.xr.isSessionSupported('immersive-vr');
-                if (!supported) {
-                    showToast('Aucun casque VR détecté — lancement en mode 3D sur écran');
-                    beginExperience();
-                    return;
-                }
+                // La session est demandée directement dans le clic : sinon le casque la refuse
                 const session = await navigator.xr.requestSession('immersive-vr', {
                     optionalFeatures: ['local-floor', 'bounded-floor', 'hand-tracking']
                 });
                 renderer.xr.setSession(session);
                 beginExperience();
-                // Align player rig inside the elevator for room-scale walking onto the plank
+                // Place le joueur dans l’ascenseur pour marcher à l’échelle réelle jusqu’à la planche
                 playerRig.position.set(0, state.elevatorY, 0);
             } catch (err) {
-                console.warn('WebXR entry error:', err);
-                showToast('Impossible de démarrer la session VR — poursuite en 3D');
+                console.warn('Erreur d’entrée WebXR :', err);
+                showToast('Pas de casque VR détecté — lancement en mode 3D sur écran');
                 beginExperience();
             }
         }
